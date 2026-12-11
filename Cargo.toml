@@ -1,15 +1,15 @@
 [package]
-name = "calculator"
-version = "0.1.0"
+name = "calculator-redesigned"
+version = "0.2.0"
 edition = "2021"
-description = "A tiny, Fluent-designed, bouncy GUI calculator built with egui/eframe"
+description = "Calculator (Redesigned) - A Fluent, hyper-optimized calculator for Windows and Android"
 
 [lib]
-name = "calculator"
+name = "calculator_redesigned"
 crate-type = ["cdylib", "lib"]
 
 [[bin]]
-name = "calculator"
+name = "calculator-redesigned"
 path = "src/main.rs"
 
 [dependencies]
@@ -29,12 +29,12 @@ log = "0.4"
 eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
 
 [package.metadata.android]
-package = "com.bouncy.calculator"
-apk_name = "BouncyCalculator"
+package = "com.bouncy.calculator.redesigned"
+apk_name = "CalculatorRedesigned"
 build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.application]
-label = "Calculator"
+label = "Calculator (Redesigned)"
 
 [package.metadata.android.sdk]
 min_sdk_version = 26
