@@ -132,7 +132,7 @@ pub fn show_navigation_drawer(
             StrokeKind::Inside,
         );
 
-        ui.add_space(22.0);
+        ui.add_space(20.0);
         ui.horizontal(|ui| {
             ui.add_space(16.0);
             ui.add(egui::Label::new(RichText::new("Calculator (Redesigned)").size(18.0).strong().color(p.text)).selectable(false));
@@ -142,7 +142,7 @@ pub fn show_navigation_drawer(
             [Pos2::new(drawer_rect.left() + 16.0, ui.cursor().top()), Pos2::new(drawer_rect.right() - 16.0, ui.cursor().top())],
             Stroke::new(1.0, p.border),
         );
-        ui.add_space(12.0);
+        ui.add_space(8.0);
 
         let mut nav_item = |ui: &mut egui::Ui, badge: &str, title: &str, mode: Option<crate::Mode>, is_settings: bool| {
             let active = if is_settings { *show_settings } else { !*show_settings && current_mode == &mode.unwrap() };
@@ -183,24 +183,31 @@ pub fn show_navigation_drawer(
             ui.add_space(4.0);
         };
 
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.add(egui::Label::new(RichText::new("MODES").size(11.0).color(p.text_muted)).selectable(false));
-                ui.add_space(4.0);
-                nav_item(ui, "STD", "Standard", Some(crate::Mode::Standard), false);
-                nav_item(ui, "SCI", "Scientific", Some(crate::Mode::Scientific), false);
-                ui.add_space(10.0);
-                ui.add(egui::Label::new(RichText::new("TOOLS").size(11.0).color(p.text_muted)).selectable(false));
-                ui.add_space(4.0);
-                nav_item(ui, "DAT", "Date Calculation", Some(crate::Mode::Date), false);
-                nav_item(ui, "UNI", "Unit Converter", Some(crate::Mode::Convert), false);
-                ui.add_space(10.0);
-                ui.add(egui::Label::new(RichText::new("SYS").size(11.0).color(p.text_muted)).selectable(false));
-                ui.add_space(4.0);
-                nav_item(ui, "SET", "Settings", None, true);
+        // Scrollable area inside the drawer
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        ui.add_space(4.0);
+                        ui.add(egui::Label::new(RichText::new("MODES").size(11.0).color(p.text_muted)).selectable(false));
+                        ui.add_space(4.0);
+                        nav_item(ui, "STD", "Standard", Some(crate::Mode::Standard), false);
+                        nav_item(ui, "SCI", "Scientific", Some(crate::Mode::Scientific), false);
+                        ui.add_space(10.0);
+                        ui.add(egui::Label::new(RichText::new("TOOLS").size(11.0).color(p.text_muted)).selectable(false));
+                        ui.add_space(4.0);
+                        nav_item(ui, "DAT", "Date Calculation", Some(crate::Mode::Date), false);
+                        nav_item(ui, "UNI", "Unit Converter", Some(crate::Mode::Convert), false);
+                        ui.add_space(10.0);
+                        ui.add(egui::Label::new(RichText::new("SYS").size(11.0).color(p.text_muted)).selectable(false));
+                        ui.add_space(4.0);
+                        nav_item(ui, "SET", "Settings", None, true);
+                        ui.add_space(24.0);
+                    });
+                });
             });
-        });
     });
     if drawer_id.response.clicked() {}
 }
