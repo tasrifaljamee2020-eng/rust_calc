@@ -921,7 +921,6 @@ pub fn setup_context(ctx: &egui::Context) {
     ctx.options_mut(|o| {
         o.max_passes = std::num::NonZeroUsize::MIN;
         o.reduce_texture_memory = true;
-        o.preload_font_glyphs = false;
         o.repaint_on_widget_change = false;
     });
     ctx.all_styles_mut(|s| s.animation_time = 0.0);
