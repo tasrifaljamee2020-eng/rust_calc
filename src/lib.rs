@@ -37,7 +37,6 @@ fn refresh_android_accent() -> Option<Color32> {
     let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
     let mut env = vm.attach_current_thread().ok()?;
     let activity = unsafe { JObject::from_raw(act_ptr.cast()) };
-    // android.R.color.system_accent1_500 (Material You on Android 12+ / API 31+)
     let res = env
         .call_method(&activity, "getColor", "(I)I", &[JValue::Int(0x0106_003e)])
         .ok();
@@ -61,7 +60,7 @@ fn refresh_android_accent() -> Option<Color32> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub enum Mode {
     Standard,
     Scientific,
     Date,
@@ -85,6 +84,7 @@ struct CalculatorApp {
     mode: Mode,
     settings: Settings,
     show_settings: bool,
+    drawer_open: bool,
     history_open: bool,
     history_spring: Spring,
     arrange_mode: bool,
@@ -130,6 +130,7 @@ impl Default for CalculatorApp {
             mode: Mode::Standard,
             settings,
             show_settings: false,
+            drawer_open: false,
             history_open: settings.history_pinned,
             history_spring: Spring::at(if settings.history_pinned { 1.0 } else { 0.0 }),
             arrange_mode: false,
@@ -232,8 +233,8 @@ impl CalculatorApp {
             self.mode_anim_active = false;
             return;
         }
-        let target = self.mode.width();
         if self.settings.performance_mode {
+            let target = self.mode.width();
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(target, win_h)));
             self.last_width = target;
@@ -241,6 +242,7 @@ impl CalculatorApp {
             return;
         }
 
+        let target = self.mode.width();
         let moving = self.mode_spring.step(target, dt, 300.0, 32.0);
         let width = self.mode_spring.value.max(MIN_WIDTH);
         if (width - self.last_width).abs() >= 4.0 || !moving {
@@ -259,7 +261,7 @@ impl CalculatorApp {
         }
     }
 
-    fn show_header(&mut self, ui: &mut egui::Ui, win_w: f32, p: &Palette) {
+    fn show_header(&mut self, ui: &mut egui::Ui, p: &Palette) {
         if self.show_settings {
             ui.horizontal(|ui| {
                 ui.add(
@@ -280,56 +282,36 @@ impl CalculatorApp {
         }
 
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let sel = match self.mode {
-                Mode::Standard => 0,
-                Mode::Scientific => 1,
-                Mode::Date => 2,
-                Mode::Convert => 3,
-            };
-            let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 25.0 };
-            let right_w = if matches!(self.mode, Mode::Standard | Mode::Scientific) {
-                if cfg!(target_os = "android") {
-                    btn_sz * 3.0 + 9.0
-                } else {
-                    btn_sz * 4.0 + 12.0
-                }
-            } else if cfg!(target_os = "android") {
-                btn_sz + 3.0
-            } else {
-                btn_sz * 2.0 + 6.0
-            };
+            let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
 
-            let avail_tabs = (ui.available_width() - right_w - 6.0).max(160.0);
-            let tw = ((avail_tabs - 9.0) / 4.0).clamp(38.0, 74.0);
-            let tabs = if avail_tabs < 236.0 {
-                [("Std", tw), ("Sci", tw), ("Date", tw), ("Unit", tw)]
-            } else {
-                [("Standard", tw), ("Scientific", tw), ("Date", tw), ("Units", tw)]
-            };
-
-            if let Some(i) = segmented_bar_widths(ui, "mode", tabs, sel, true, p) {
-                let new_mode = [Mode::Standard, Mode::Scientific, Mode::Date, Mode::Convert][i];
-                self.switch_mode(new_mode, win_w);
+            // Hamburger Menu button on the far left
+            let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+            if icon_button(
+                ui,
+                mr,
+                self.drawer_open,
+                HeaderIcon::Menu,
+                egui::Id::unique("menu_drawer"),
+                "Navigation Menu",
+                p,
+            ) {
+                self.drawer_open = !self.drawer_open;
             }
 
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 3.0;
+            ui.add_space(6.0);
+            let mode_title = match self.mode {
+                Mode::Standard => "Standard",
+                Mode::Scientific => "Scientific",
+                Mode::Date => "Date Math",
+                Mode::Convert => "Unit Converter",
+            };
+            ui.add(
+                egui::Label::new(RichText::new(mode_title).size(16.0).strong().color(p.text))
+                    .selectable(false),
+            );
 
-                let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
-                if icon_button(
-                    ui,
-                    mr,
-                    false,
-                    HeaderIcon::Menu,
-                    egui::Id::unique("menu"),
-                    "Settings (Ctrl+,)",
-                    p,
-                ) {
-                    self.show_settings = true;
-                    self.arrange_mode = false;
-                    self.drag = None;
-                }
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
 
                 #[cfg(not(target_os = "android"))]
                 {
@@ -598,6 +580,10 @@ impl eframe::App for CalculatorApp {
                 self.arrange_mode = false;
                 self.drag = None;
             }
+        } else if self.drawer_open {
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.drawer_open = false;
+            }
         } else if self.history_open
             && !self.settings.history_pinned
             && ui.input(|i| i.key_pressed(egui::Key::Escape))
@@ -679,7 +665,7 @@ impl eframe::App for CalculatorApp {
                 );
 
                 ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-                    self.show_header(ui, screen.width(), &p);
+                    self.show_header(ui, &p);
                     ui.add_space(8.0);
 
                     if self.show_settings {
@@ -761,6 +747,7 @@ impl eframe::App for CalculatorApp {
                             disp_h,
                             self.display_bounce.value,
                             &mut self.copied_timer,
+                            self.settings.performance_mode,
                             ui,
                             &p,
                         );
@@ -772,6 +759,7 @@ impl eframe::App for CalculatorApp {
                                 &mut self.settings,
                                 &mut self.history_open,
                                 hist_frac,
+                                self.settings.performance_mode,
                                 ui,
                                 &p,
                             );
@@ -793,6 +781,18 @@ impl eframe::App for CalculatorApp {
                     }
                 });
             });
+
+        // Sliding Command Navigation Drawer overlay
+        if self.drawer_open {
+            show_navigation_drawer(
+                ui,
+                &mut self.mode,
+                &mut self.drawer_open,
+                &mut self.show_settings,
+                &mut self.pending_trim,
+                &p,
+            );
+        }
 
         if self.settings != before {
             save_settings(&self.settings);
