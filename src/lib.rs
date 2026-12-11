@@ -21,7 +21,7 @@ fn refresh_android_accent() -> Option<Color32> {
 }
 #[cfg(not(target_os = "android"))] fn refresh_android_accent() -> Option<Color32> { None }
 
-#[derive(Clone, Copy, PartialEq, Eq)] enum Mode { Standard, Scientific, Date, Convert }
+#[derive(Clone, Copy, PartialEq, Eq)] pub enum Mode { Standard, Scientific, Date, Convert }
 impl Mode { fn width(self) -> f32 { match self { Self::Standard => STANDARD_WIDTH, Self::Scientific => SCIENTIFIC_WIDTH, Self::Date | Self::Convert => TOOL_WIDTH } } }
 
 struct CalculatorApp {
@@ -84,13 +84,12 @@ impl CalculatorApp {
         if moving { ui.ctx().request_repaint(); } else { self.mode_anim_active = false; self.pending_trim = true; ui.ctx().request_repaint_after(std::time::Duration::from_secs(2)); }
     }
 
-    fn show_header(&mut self, ui: &mut egui::Ui, cur_w: f32, p: &Palette) {
+    fn show_header(&mut self, ui: &mut egui::Ui, p: &Palette) {
         if self.show_settings {
             ui.horizontal(|ui| {
                 ui.add(egui::Label::new(RichText::new("Settings").size(20.0).color(p.text)).selectable(false));
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(68.0, h), egui::Sense::hover());
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(68.0, 28.0), egui::Sense::hover());
                     if pill_btn(ui, r, "Done", true, false, egui::Id::unique("sdone"), p) { self.show_settings = false; self.pending_trim = true; }
                 });
             }); return;
@@ -98,41 +97,35 @@ impl CalculatorApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             let sel = match self.mode { Mode::Standard => 0, Mode::Scientific => 1, Mode::Date => 2, Mode::Convert => 3 };
-            let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 25.0 };
-            let right_w = if matches!(self.mode, Mode::Standard | Mode::Scientific) { if cfg!(target_os = "android") { btn_sz*3.0+9.0 } else { btn_sz*4.0+12.0 } } else if cfg!(target_os = "android") { btn_sz+3.0 } else { btn_sz*2.0+6.0 };
-            let avail = (ui.available_width() - right_w - 6.0).max(160.0);
-            let tw = ((avail - 9.0) / 4.0).clamp(38.0, 74.0);
-            let tabs = if avail < 236.0 { [("Std", tw), ("Sci", tw), ("Date", tw), ("Unit", tw)] } else { [("Standard", tw), ("Scientific", tw), ("Date", tw), ("Units", tw)] };
-            if let Some(i) = segmented_bar_widths(ui, "mode", tabs, sel, true, p) { self.switch_mode([Mode::Standard, Mode::Scientific, Mode::Date, Mode::Convert][i], cur_w); }
+            let (mr, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
+            if icon_button(ui, mr, self.drawer_open, HeaderIcon::Menu, egui::Id::unique("menu_drawer"), "Nav", p) { self.drawer_open = !self.drawer_open; }
+            ui.add_space(6.0);
+            let mode_title = match self.mode { Mode::Standard => "Standard", Mode::Scientific => "Scientific", Mode::Date => "Date Math", Mode::Convert => "Unit Converter" };
+            ui.add(egui::Label::new(RichText::new(mode_title).size(16.0).strong().color(p.text)).selectable(false));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 3.0;
-                let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
-                if icon_button(ui, mr, false, HeaderIcon::Menu, egui::Id::unique("menu"), "Settings (Ctrl+,)", p) { self.show_settings = true; self.arrange_mode = false; self.drag = None; }
+                ui.spacing_mut().item_spacing.x = 4.0;
                 #[cfg(not(target_os = "android"))] {
-                    let (pr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
-                    if icon_button(ui, pr, self.settings.always_on_top, HeaderIcon::Pin, egui::Id::unique("aot"), "Keep window on top", p) { self.settings.always_on_top = !self.settings.always_on_top; }
+                    let (pr, _) = ui.allocate_exact_size(Vec2::splat(25.0), egui::Sense::hover());
+                    if icon_button(ui, pr, self.settings.always_on_top, HeaderIcon::Pin, egui::Id::unique("aot"), "Keep on top", p) { self.settings.always_on_top = !self.settings.always_on_top; }
                 }
                 if matches!(self.mode, Mode::Standard | Mode::Scientific) {
-                    let (ar, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+                    let (ar, _) = ui.allocate_exact_size(Vec2::splat(25.0), egui::Sense::hover());
                     if icon_button(ui, ar, self.arrange_mode, HeaderIcon::Arrange, egui::Id::unique("arr"), "Arrange", p) { self.arrange_mode = !self.arrange_mode; self.drag = None; }
-                    let (hr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
-                    if icon_button(ui, hr, self.history_open || self.settings.history_pinned, HeaderIcon::History(!self.calc.entries.is_empty()), egui::Id::unique("hbtn"), "History (Ctrl+H)", p) {
+                    let (hr, _) = ui.allocate_exact_size(Vec2::splat(25.0), egui::Sense::hover());
+                    if icon_button(ui, hr, self.history_open || self.settings.history_pinned, HeaderIcon::History(!self.calc.entries.is_empty()), egui::Id::unique("hbtn"), "History", p) {
                         if self.settings.history_pinned { self.settings.history_pinned = false; self.history_open = false; } else { self.history_open = !self.history_open; }
                     }
                 }
-                if self.mode == Mode::Scientific && !self.arrange_mode { if let Some(i) = segmented_bar(ui, "angle", ["DEG", "RAD"], usize::from(self.calc.angle == AngleMode::Rad), 42.0, false, p) { self.calc.angle = if i == 0 { AngleMode::Deg } else { AngleMode::Rad }; } }
             });
         });
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        section_title(ui, "Theme", p);
-        if let Some(i) = choice_grid(ui, "app", &["System", "Light", "Dark"], self.settings.appearance as usize, 3, p) { self.settings.appearance = Appearance::ALL[i]; }
-        section_title(ui, "Dark theme style", p);
-        if let Some(i) = choice_grid(ui, "ds", &["Standard", "Black", "Midnight", "Mocha", "Emerald", "Rosewood"], self.settings.dark_style as usize, 3, p) { self.settings.dark_style = DarkStyle::ALL[i]; }
-        #[cfg(not(target_os = "android"))] { section_title(ui, "Background material", p); if let Some(i) = choice_grid(ui, "mat", &["Solid", "Mica", "Mica Alt", "Acrylic", "Clear blur"], self.settings.material as usize, 3, p) { self.settings.material = Material::ALL[i]; } }
+        section_title(ui, "Theme", p); if let Some(i) = choice_grid(ui, "app", &["System", "Light", "Dark"], self.settings.appearance as usize, 3, p) { self.settings.appearance = Appearance::ALL[i]; }
+        section_title(ui, "Dark theme style", p); if let Some(i) = choice_grid(ui, "ds", &["Standard", "Black", "Midnight", "Mocha", "Emerald", "Rosewood"], self.settings.dark_style as usize, 3, p) { self.settings.dark_style = DarkStyle::ALL[i]; }
+        #[cfg(not(target_os = "android"))] { section_title(ui, "Material", p); if let Some(i) = choice_grid(ui, "mat", &["Solid", "Mica", "Mica Alt", "Acrylic", "Clear blur"], self.settings.material as usize, 3, p) { self.settings.material = Material::ALL[i]; } }
         section_title(ui, "Performance", p); if let Some(i) = choice_grid(ui, "perf", &["Fluent", "Light"], usize::from(self.settings.performance_mode), 2, p) { self.settings.performance_mode = i == 1; }
-        section_title(ui, "Order", p); if let Some(i) = choice_grid(ui, "ord", &["BEDMAS", "Chain"], usize::from(!self.settings.expr_mode), 2, p) { self.settings.expr_mode = i == 0; self.calc.set_expr_mode(self.settings.expr_mode); }
+        section_title(ui, "Order", p); if let Some(i) = choice_grid(ui, "exprm", &["BEDMAS", "Chain"], usize::from(!self.settings.expr_mode), 2, p) { self.settings.expr_mode = i == 0; self.calc.set_expr_mode(self.settings.expr_mode); }
         section_title(ui, "Accent", p); if let Some(i) = accent_swatches(ui, self.settings.accent, self.system_accent, p) { self.settings.accent = i; }
     }
 }
@@ -144,8 +137,8 @@ impl eframe::App for CalculatorApp {
         if foc && !self.was_focused { if let Some(a) = refresh_android_accent().or_else(system_accent) { self.system_accent = a; } self.backdrop_applied = None; }
         if !foc && self.was_focused { trim_working_set(); } self.was_focused = foc;
         if self.pending_trim { trim_working_set(); self.pending_trim = false; }
-        let dark = match self.settings.appearance { Appearance::System => ui.ctx().theme() == egui::Theme::Dark, Appearance::Light => false, Appearance::Dark => true };
-        self.apply_backdrop(frame, dark); let p = self.palette_for(dark);
+        let p = self.palette_for(match self.settings.appearance { Appearance::System => ui.ctx().theme() == egui::Theme::Dark, Appearance::Light => false, Appearance::Dark => true });
+        self.apply_backdrop(frame, p.dark);
         if self.copied_timer > 0.0 { self.copied_timer = (self.copied_timer - dt).max(0.0); }
         // Shortcuts...
         ui.input(|i| {
@@ -153,29 +146,25 @@ impl eframe::App for CalculatorApp {
             if cmd {
                 if i.key_pressed(egui::Key::Num1) { self.switch_mode(Mode::Standard, sc.width()); }
                 else if i.key_pressed(egui::Key::Num2) { self.switch_mode(Mode::Scientific, sc.width()); }
-                else if i.key_pressed(egui::Key::Num3) { self.switch_mode(Mode::Date, sc.width()); }
-                else if i.key_pressed(egui::Key::Num4) { self.switch_mode(Mode::Convert, sc.width()); }
                 else if i.key_pressed(egui::Key::H) { self.history_open = !self.history_open; }
-                else if i.key_pressed(egui::Key::Comma) { self.show_settings = !self.show_settings; }
             }
         });
         if self.calc.display != self.last_display { self.last_display.clone_from(&self.calc.display); self.display_bounce = Spring::at(if self.calc.error.is_some() { 14.0 } else { 8.0 }); }
         if !self.settings.performance_mode && self.display_bounce.step(0.0, dt, 400.0, 20.0) { ui.ctx().request_repaint(); }
         self.animate_window_width(ui, sc.height(), dt);
         let hist_frac = if self.settings.performance_mode { if self.history_open || self.settings.history_pinned { 1.0 } else { 0.0 } } else { if self.history_spring.step((self.history_open || self.settings.history_pinned) as u8 as f32, dt, 340.0, 22.0) { ui.ctx().request_repaint(); } self.history_spring.value.clamp(0.0, 1.06) };
-        let marg = if cfg!(target_os = "android") { if sc.width() > sc.height() { egui::Margin { left: 24, right: 24, top: 22, bottom: 16 } } else { egui::Margin { left: 12, right: 12, top: 44, bottom: 24 } } } else { egui::Margin::same(12) };
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(p.canvas).inner_margin(marg)).show(ui, |ui| {
+        let margin = if cfg!(target_os = "android") { if sc.width() > sc.height() { egui::Margin { left: 24, right: 24, top: 22, bottom: 16 } } else { egui::Margin { left: 12, right: 12, top: 44, bottom: 24 } } } else { egui::Margin::same(12) };
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(p.canvas).inner_margin(margin)).show(ui, |ui| {
             let avail = ui.available_rect_before_wrap();
             let cw = avail.width().min(if self.mode == Mode::Scientific && !self.show_settings { 840.0 } else { 540.0 });
             ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::new(avail.left() + (avail.width()-cw)*0.5, avail.top()), Vec2::new(cw, avail.height()))), |ui| {
-                self.show_header(ui, avail.width(), &p);
-                ui.add_space(8.0);
+                self.show_header(ui, avail.width(), &p); ui.add_space(8.0);
                 if self.show_settings { egui::ScrollArea::vertical().show(ui, |ui| self.settings_page(ui, &p)); }
                 else if self.mode == Mode::Date { egui::ScrollArea::vertical().show(ui, |ui| { if let Some(t) = self.date_calc.show(ui, &p) { ui.ctx().copy_text(t); } }); }
                 else if self.mode == Mode::Convert { egui::ScrollArea::vertical().show(ui, |ui| { if let Some(t) = self.converter.show(ui, &p) { ui.ctx().copy_text(t); } }); }
                 else {
-                    if self.arrange_mode { card(ui, p.accent, &p, |ui| { ui.horizontal(|ui| { ui.add(egui::Label::new("Drag buttons").selectable(false)); if small_btn(ui, Vec2::new(40.0, 24.0), "Done", true, egui::Id::unique("done"), &p) { self.arrange_mode = false; } }); }); ui.add_space(6.0); }
-                    show_display(&mut self.calc, &mut self.settings, self.mode == Mode::Scientific, (ui.available_height() * 0.21).clamp(90.0, 150.0), self.display_bounce.value, &mut self.copied_timer, self.settings.performance_mode, ui, &p);
+                    if self.arrange_mode { card(ui, p.accent, &p, |ui| { ui.horizontal(|ui| { ui.add(egui::Label::new("Drag buttons").selectable(false)); if small_btn(ui, Vec2::new(50.0, 24.0), "Done", true, egui::Id::unique("done"), &p) { self.arrange_mode = false; } }); }); ui.add_space(6.0); }
+                    show_display(&mut self.calc, &mut self.settings, self.mode == Mode::Scientific, (ui.available_height() * 0.22).clamp(90.0, 150.0), self.display_bounce.value, &mut self.copied_timer, self.settings.performance_mode, ui, &p);
                     ui.add_space(6.0); if hist_frac > 0.02 { show_history_panel(&mut self.calc, &mut self.settings, &mut self.history_open, hist_frac, self.settings.performance_mode, ui, &p); ui.add_space(6.0 * hist_frac.min(1.0)); }
                     show_keypad(&mut self.calc, self.mode == Mode::Scientific, &mut self.anims, &mut self.settings.key_order, &mut self.drag, self.arrange_mode || ui.input(|i| i.modifiers.alt), dt, self.settings.performance_mode, ui, &p);
                 }
@@ -185,19 +174,15 @@ impl eframe::App for CalculatorApp {
         if self.settings != before { save_settings(&self.settings); ui.ctx().request_repaint(); }
     }
 }
-
 fn main() -> eframe::Result {
     let icon = Arc::new(make_app_icon(system_accent().unwrap_or(DEFAULT_ACCENT)));
-    eframe::run_native("Calculator", eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([STANDARD_WIDTH, WINDOW_HEIGHT]).with_min_inner_size([MIN_WIDTH, 480.0]).with_icon(icon).with_transparent(true), ..Default::default() }, Box::new(|cc| { setup_context(&cc.egui_ctx); Ok(Box::new(CalculatorApp::default())) }))
+    eframe::run_native("Calculator (Redesigned)", eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([STANDARD_WIDTH, WINDOW_HEIGHT]).with_min_inner_size([MIN_WIDTH, 480.0]).with_icon(icon).with_transparent(true), ..Default::default() }, Box::new(|cc| { setup_context(&cc.egui_ctx); Ok(Box::new(CalculatorApp::default())) }))
 }
-
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
-    std::panic::set_hook(Box::new(|i| { log::error!("CRASH: {i}"); }));
     let _ = ANDROID_APP.set(app.clone());
-    refresh_android_accent();
     if let Some(dir) = app.internal_data_path() { std::env::set_var("XDG_CONFIG_HOME", dir); }
     let _ = eframe::run_native("Calculator", eframe::NativeOptions { android_app: Some(app), ..Default::default() }, Box::new(|cc| { setup_context(&cc.egui_ctx); Ok(Box::new(CalculatorApp::default())) }));
 }
