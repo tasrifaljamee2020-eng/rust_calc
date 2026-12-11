@@ -85,6 +85,7 @@ impl Func {
 }
 
 pub fn format_number(value: f64) -> String {
+    if !value.is_finite() { return "Error".into(); }
     if value == 0.0 { return "0".into(); }
     if value.abs() >= 1e15 || value.abs() < 1e-9 {
         let raw = format!("{value:.9e}");
