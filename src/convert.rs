@@ -171,12 +171,18 @@ impl UnitConverter {
                 }
             }
             'c' | 'C' => self.input = "0".into(),
+            's' | 'S' => {
+                let ci = self.cat as usize;
+                std::mem::swap(&mut self.from_idx[ci], &mut self.to_idx[ci]);
+            }
             _ => {}
         }
     }
 
     pub fn handle_keyboard(&mut self, ui: &egui::Ui) -> bool {
         let mut copy_req = false;
+        let ci = self.cat as usize;
+        let n_units = units_for(self.cat).len();
         ui.input(|input| {
             let mod_held =
                 input.modifiers.ctrl || input.modifiers.command || input.modifiers.alt;
@@ -205,10 +211,28 @@ impl UnitConverter {
                     } => {
                         if (modifiers.ctrl || modifiers.command) && *key == egui::Key::C {
                             copy_req = true;
-                        } else if *key == egui::Key::Backspace {
-                            self.press_char('<');
-                        } else if matches!(key, egui::Key::Delete | egui::Key::Escape) {
-                            self.press_char('C');
+                            continue;
+                        }
+                        match key {
+                            egui::Key::Backspace => self.press_char('<'),
+                            egui::Key::Delete | egui::Key::Escape => self.press_char('C'),
+                            egui::Key::Enter => self.press_char('S'),
+                            egui::Key::Tab => {
+                                self.cat = Category::ALL[(ci + 1) % Category::ALL.len()];
+                            }
+                            egui::Key::ArrowLeft => {
+                                self.from_idx[ci] = (self.from_idx[ci] + n_units - 1) % n_units;
+                            }
+                            egui::Key::ArrowRight => {
+                                self.from_idx[ci] = (self.from_idx[ci] + 1) % n_units;
+                            }
+                            egui::Key::ArrowUp => {
+                                self.to_idx[ci] = (self.to_idx[ci] + n_units - 1) % n_units;
+                            }
+                            egui::Key::ArrowDown => {
+                                self.to_idx[ci] = (self.to_idx[ci] + 1) % n_units;
+                            }
+                            _ => {}
                         }
                     }
                     _ => {}
@@ -225,6 +249,7 @@ impl UnitConverter {
         selected: &mut usize,
         p: &Palette,
     ) {
+        let btn_h = if cfg!(target_os = "android") { 32.0 } else { 24.0 };
         let per_row = units.len().min(4);
         let btn_w =
             ((ui.available_width() - 4.0 * (per_row as f32 - 1.0)) / per_row as f32).max(40.0);
@@ -235,7 +260,7 @@ impl UnitConverter {
                     let idx = r * per_row + c;
                     if small_btn(
                         ui,
-                        Vec2::new(btn_w, 24.0),
+                        Vec2::new(btn_w, btn_h),
                         u.label,
                         idx == *selected,
                         egui::Id::unique((salt, idx)),
@@ -275,17 +300,23 @@ impl UnitConverter {
         let units = units_for(self.cat);
         let from_lbl = units[self.from_idx[ci]].label;
         let to_lbl = units[self.to_idx[ci]].label;
+        let chip_h = if cfg!(target_os = "android") { 26.0 } else { 20.0 };
 
         card(ui, p.border, p, |ui| {
             ui.horizontal(|ui| {
+                let hint = if cfg!(target_os = "android") {
+                    "From"
+                } else {
+                    "From  (←/→ unit • S swap)"
+                };
                 ui.add(
-                    egui::Label::new(RichText::new("From").size(12.0).color(p.text_muted))
+                    egui::Label::new(RichText::new(hint).size(12.0).color(p.text_muted))
                         .selectable(false),
                 );
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if small_btn(
                         ui,
-                        Vec2::new(46.0, 20.0),
+                        Vec2::new(48.0, chip_h),
                         "Clear",
                         false,
                         egui::Id::unique("uclr"),
@@ -295,7 +326,7 @@ impl UnitConverter {
                     }
                     if small_btn(
                         ui,
-                        Vec2::new(34.0, 20.0),
+                        Vec2::new(36.0, chip_h),
                         "+/-",
                         false,
                         egui::Id::unique("uneg"),
@@ -329,14 +360,19 @@ impl UnitConverter {
 
         card(ui, p.border, p, |ui| {
             ui.horizontal(|ui| {
+                let hint = if cfg!(target_os = "android") {
+                    "To"
+                } else {
+                    "To  (↑/↓ unit • Tab category)"
+                };
                 ui.add(
-                    egui::Label::new(RichText::new("To").size(12.0).color(p.text_muted))
+                    egui::Label::new(RichText::new(hint).size(12.0).color(p.text_muted))
                         .selectable(false),
                 );
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if small_btn(
                         ui,
-                        Vec2::new(48.0, 20.0),
+                        Vec2::new(50.0, chip_h),
                         "Copy",
                         false,
                         egui::Id::unique("ucpy"),
@@ -346,13 +382,13 @@ impl UnitConverter {
                     }
                     if small_btn(
                         ui,
-                        Vec2::new(48.0, 20.0),
+                        Vec2::new(50.0, chip_h),
                         "Swap",
                         false,
                         egui::Id::unique("uswp"),
                         p,
                     ) {
-                        std::mem::swap(&mut self.from_idx[ci], &mut self.to_idx[ci]);
+                        self.press_char('S');
                     }
                 });
             });
@@ -384,7 +420,7 @@ impl UnitConverter {
                 ["1", "2", "3", "-"],
                 ["0", ".", " ", " "],
             ];
-            let bw = ((ui.available_width() - 12.0) / 4.0).max(40.0);
+            let bw = ((ui.available_width() - 12.0) / 4.0).max(44.0);
             for (r, row) in rows.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -400,7 +436,7 @@ impl UnitConverter {
                         };
                         if small_btn(
                             ui,
-                            Vec2::new(w, 34.0),
+                            Vec2::new(w, 44.0),
                             disp,
                             false,
                             egui::Id::unique(("ukey", r, c)),
