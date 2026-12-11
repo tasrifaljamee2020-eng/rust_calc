@@ -144,7 +144,7 @@ pub fn show_navigation_drawer(
         );
         ui.add_space(12.0);
 
-        let mut nav_item = |ui: &mut egui::Ui, icon: &str, title: &str, mode: Option<crate::Mode>, is_settings: bool| {
+        let mut nav_item = |ui: &mut egui::Ui, badge: &str, title: &str, mode: Option<crate::Mode>, is_settings: bool| {
             let active = if is_settings { *show_settings } else { !*show_settings && current_mode == &mode.unwrap() };
             let (r, _) = ui.allocate_exact_size(Vec2::new(drawer_rect.width() - 24.0, 44.0), egui::Sense::hover());
             let resp = ui.interact(r, egui::Id::unique(("nav", title)), egui::Sense::click());
@@ -158,15 +158,14 @@ pub fn show_navigation_drawer(
             } else if resp.hovered() {
                 painter.rect_filled(r, CornerRadius::same(8), p.function);
             }
+
+            // Universal text badge box (guaranteed 100% font compatibility across Windows & Android)
+            let badge_rect = Rect::from_min_size(Pos2::new(r.left() + 14.0, r.center().y - 10.0), Vec2::new(28.0, 20.0));
+            painter.rect(badge_rect, CornerRadius::same(4), if active { p.accent } else { p.card_alt }, Stroke::new(1.0, p.border), StrokeKind::Inside);
+            painter.text(badge_rect.center(), Align2::CENTER_CENTER, badge, FontId::proportional(11.0), if active { p.on_accent } else { p.text_muted });
+
             painter.text(
-                Pos2::new(r.left() + 16.0, r.center().y),
-                Align2::LEFT_CENTER,
-                icon,
-                FontId::proportional(16.0),
-                if active { p.accent } else { p.text_muted },
-            );
-            painter.text(
-                Pos2::new(r.left() + 48.0, r.center().y),
+                Pos2::new(r.left() + 52.0, r.center().y),
                 Align2::LEFT_CENTER,
                 title,
                 FontId::proportional(14.0),
@@ -190,17 +189,17 @@ pub fn show_navigation_drawer(
             ui.vertical(|ui| {
                 ui.add(egui::Label::new(RichText::new("MODES").size(11.0).color(p.text_muted)).selectable(false));
                 ui.add_space(4.0);
-                nav_item(ui, "🧮", "Standard", Some(crate::Mode::Standard), false);
-                nav_item(ui, "🔬", "Scientific", Some(crate::Mode::Scientific), false);
+                nav_item(ui, "STD", "Standard", Some(crate::Mode::Standard), false);
+                nav_item(ui, "SCI", "Scientific", Some(crate::Mode::Scientific), false);
                 ui.add_space(10.0);
                 ui.add(egui::Label::new(RichText::new("TOOLS").size(11.0).color(p.text_muted)).selectable(false));
                 ui.add_space(4.0);
-                nav_item(ui, "📅", "Date Calculation", Some(crate::Mode::Date), false);
-                nav_item(ui, "⚖️", "Unit Converter", Some(crate::Mode::Convert), false);
+                nav_item(ui, "DAT", "Date Calculation", Some(crate::Mode::Date), false);
+                nav_item(ui, "UNI", "Unit Converter", Some(crate::Mode::Convert), false);
                 ui.add_space(10.0);
-                ui.add(egui::Label::new(RichText::new("SYSTEM").size(11.0).color(p.text_muted)).selectable(false));
+                ui.add(egui::Label::new(RichText::new("SYS").size(11.0).color(p.text_muted)).selectable(false));
                 ui.add_space(4.0);
-                nav_item(ui, "⚙️", "Settings", None, true);
+                nav_item(ui, "SET", "Settings", None, true);
             });
         });
     });
@@ -224,6 +223,7 @@ pub fn show_display(
     let mut ans_clk = false;
     let mut undo_clk = false;
     let mut copy_clk = false;
+    let mut tape_recall = None;
     let chip_h = if cfg!(target_os = "android") { 26.0 } else { 20.0 };
 
     let resp = egui::Frame::new()
@@ -298,7 +298,32 @@ pub fn show_display(
                 }
             });
 
-            ui.add_space(4.0);
+            ui.add_space(2.0);
+
+            // Phase 2: Live Tape Display (renders last 2 recent entries floating above the main line)
+            if calc.error.is_none() && !calc.entries.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let show_count = calc.entries.len().min(2);
+                    for tape_idx in (0..show_count).rev() {
+                        if let Some(entry) = calc.entries.get(tape_idx) {
+                            let text = format!("{} {}", entry.expr, entry.result);
+                            let resp = ui.add(
+                                egui::Label::new(RichText::new(text).size(11.0).color(p.text_muted.gamma_multiply(0.75)))
+                                    .truncate()
+                                    .selectable(false)
+                            );
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            if resp.clicked() {
+                                tape_recall = Some(tape_idx);
+                            }
+                        }
+                    }
+                });
+            }
+
             ui.with_layout(egui::Layout::top_down(Align::Max), |ui| {
                 let (line, col) = match calc.error {
                     Some(m) => (m, p.error),
@@ -306,22 +331,22 @@ pub fn show_display(
                     None => (calc.history.as_str(), p.text_muted),
                 };
                 ui.add(
-                    egui::Label::new(RichText::new(line).size(14.0).color(col))
+                    egui::Label::new(RichText::new(line).size(13.0).color(col))
                         .truncate()
                         .selectable(false),
                 );
                 let b_val = if perf_mode { 0.0 } else { bounce };
-                ui.add_space((2.0 + b_val).max(0.0));
-                let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
+                ui.add_space((1.0 + b_val).max(0.0));
+                let max_num = (disp_h * 0.42).clamp(30.0, 52.0);
                 let chars = calc.display.chars().count().max(1) as f32;
-                let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
+                let size = ((ui.available_width() / (chars * 0.56)).clamp(22.0, max_num) / 4.0)
                     .floor()
                     * 4.0;
                 let main_col = if calc.error.is_some() { p.error } else { p.text };
                 ui.add(
                     egui::Label::new(
                         RichText::new(&calc.display)
-                            .size(size.max(24.0))
+                            .size(size.max(22.0))
                             .color(main_col),
                     )
                     .wrap_mode(egui::TextWrapMode::Extend)
@@ -334,7 +359,9 @@ pub fn show_display(
         bevel(ui.painter(), resp.response.rect, 10, p);
     }
 
-    if mode_clk {
+    if let Some(idx) = tape_recall {
+        calc.recall_history(idx);
+    } else if mode_clk {
         settings.expr_mode = !settings.expr_mode;
         calc.set_expr_mode(settings.expr_mode);
     } else if angle_clk {
