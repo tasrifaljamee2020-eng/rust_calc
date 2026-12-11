@@ -407,6 +407,7 @@ fn paint_key(
     active: bool,
     target: bool,
     floating: bool,
+    perf_mode: bool,
     font_lg: f32,
     font_sm: f32,
     p: &Palette,
@@ -432,7 +433,7 @@ fn paint_key(
         p.border
     };
 
-    if floating {
+    if floating && !perf_mode {
         painter.rect_filled(
             body.translate(Vec2::new(0.0, 5.0)).expand(2.0),
             CornerRadius::same(CORNER_RADIUS + 2),
@@ -440,19 +441,21 @@ fn paint_key(
         );
     }
 
-    let glow = if target {
-        0.42
-    } else if active {
-        0.30
-    } else {
-        0.16 * hover_t
-    };
-    if glow > 0.01 {
-        painter.rect_filled(
-            body.expand(2.5),
-            CornerRadius::same(CORNER_RADIUS + 2),
-            p.accent.gamma_multiply(glow),
-        );
+    if !perf_mode || active || target {
+        let glow = if target {
+            0.42
+        } else if active {
+            0.30
+        } else {
+            0.16 * hover_t
+        };
+        if glow > 0.01 {
+            painter.rect_filled(
+                body.expand(2.5),
+                CornerRadius::same(CORNER_RADIUS + 2),
+                p.accent.gamma_multiply(glow),
+            );
+        }
     }
 
     let stroke_w = if floating || target || active {
@@ -494,6 +497,7 @@ pub fn show_keypad(
     drag: &mut Option<DragState>,
     arranging: bool,
     dt: f32,
+    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -608,9 +612,6 @@ pub fn show_keypad(
         }
 
         let hover_target = if hovered { 1.0 } else { 0.0 };
-        if step_towards(&mut anims[slot].hover, hover_target, dt * 8.5) {
-            ui.ctx().request_repaint();
-        }
         let scale_target = if is_dst {
             0.94
         } else if pressed {
@@ -620,8 +621,17 @@ pub fn show_keypad(
         } else {
             1.0 + 0.025 * anims[slot].hover
         };
-        if anims[slot].scale.step(scale_target, dt, 520.0, 17.0) {
-            ui.ctx().request_repaint();
+
+        if perf_mode {
+            anims[slot].hover = hover_target;
+            anims[slot].scale.value = scale_target;
+        } else {
+            if step_towards(&mut anims[slot].hover, hover_target, dt * 8.5) {
+                ui.ctx().request_repaint();
+            }
+            if anims[slot].scale.step(scale_target, dt, 560.0, 20.0) {
+                ui.ctx().request_repaint();
+            }
         }
 
         if is_src {
@@ -644,6 +654,7 @@ pub fn show_keypad(
                 active,
                 is_dst,
                 false,
+                perf_mode,
                 font_lg,
                 font_sm,
                 p,
@@ -651,7 +662,9 @@ pub fn show_keypad(
         }
 
         if !arranging && resp.clicked() {
-            anims[slot].scale.velocity += 2.2;
+            if !perf_mode {
+                anims[slot].scale.velocity += 2.0;
+            }
             clicked = Some(spec.action);
         }
         if arranging && resp.drag_started() {
@@ -688,6 +701,7 @@ pub fn show_keypad(
                     false,
                     true,
                     true,
+                    perf_mode,
                     font_lg,
                     font_sm,
                     p,
@@ -699,8 +713,10 @@ pub fn show_keypad(
             if let Some(dst) = hover_slot {
                 key_order.swap(d.src_slot, dst);
                 for idx in [d.src_slot, dst] {
-                    anims[idx] = KeyAnim::at(0.84);
-                    anims[idx].scale.velocity = 2.4;
+                    anims[idx] = KeyAnim::at(0.86);
+                    if !perf_mode {
+                        anims[idx].scale.velocity = 2.4;
+                    }
                 }
             }
             *drag = None;
