@@ -21,8 +21,12 @@ raw-window-handle = "0.6"
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+jni = "0.21"
 android_logger = "0.14"
 log = "0.4"
+
+[target.'cfg(all(not(windows), not(target_os = "android")))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
 
 [package.metadata.android]
 package = "com.bouncy.calculator"
