@@ -30,9 +30,9 @@ impl DarkStyle {
             Self::Mocha    => [rgb(0x1E,0x18,0x15), rgb(0x27,0x1F,0x1B), rgb(0x16,0x11,0x0F), rgb(0x31,0x27,0x22), rgb(0x3D,0x30,0x2A), rgb(0x52,0x42,0x3A), rgb(0xFA,0xF3,0xED), rgb(0xC5,0xB3,0xA6), rgb(0xF2,0xDC,0xCB)],
         }
     }
-    pub const fn base(self) -> Color32 { self.tokens()[0] }
-    pub const fn border(self) -> Color32 { self.tokens()[5] }
-    pub const fn text(self) -> Color32 { self.tokens()[6] }
+    #[cfg_attr(not(windows), allow(dead_code))] pub const fn base(self) -> Color32 { self.tokens()[0] }
+    #[cfg_attr(not(windows), allow(dead_code))] pub const fn border(self) -> Color32 { self.tokens()[5] }
+    #[cfg_attr(not(windows), allow(dead_code))] pub const fn text(self) -> Color32 { self.tokens()[6] }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
