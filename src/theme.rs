@@ -313,7 +313,7 @@ fn settings_path() -> Option<PathBuf> {
     } else {
         PathBuf::from(std::env::var_os("HOME")?).join(".config")
     };
-    Some(base.join("bouncy-calculator").join("settings.txt"))
+    Some(base.join("calculator-redesigned").join("settings.txt"))
 }
 
 pub fn load_settings() -> Settings {
