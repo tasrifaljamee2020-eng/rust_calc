@@ -20,7 +20,23 @@ jobs:
       - name: Install cargo-apk
         run: cargo install cargo-apk
 
+      - name: Generate Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore /tmp/release.keystore \
+            -alias androidkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=Calculator, OU=App, O=Local, L=City, S=State, C=US"
+
       - name: Build APK
+        env:
+          CARGO_APK_RELEASE_KEYSTORE: /tmp/release.keystore
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: android
+          CARGO_APK_RELEASE_KEY_PASSWORD: android
         run: cargo apk build --release
 
       - name: Upload APK
