@@ -109,10 +109,9 @@ pub fn show_navigation_drawer(
     pending_trim: &mut bool,
     p: &Palette,
 ) {
-    let screen = ui.ctx().screen_rect();
+    let screen = ui.max_rect();
     let drawer_w = (screen.width() * 0.72).clamp(240.0, 300.0);
 
-    // Dark backdrop overlay behind the sliding drawer
     let scrim_resp = ui.interact(screen, egui::Id::unique("nav_scrim"), egui::Sense::click());
     ui.painter().rect_filled(
         screen,
@@ -123,9 +122,8 @@ pub fn show_navigation_drawer(
         *drawer_open = false;
     }
 
-    // Sliding Drawer panel
     let drawer_rect = Rect::from_min_max(screen.min, Pos2::new(screen.min.x + drawer_w, screen.max.y));
-    let drawer_id = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(drawer_rect), |ui| {
+    let drawer_id = ui.scope_builder(egui::UiBuilder::new().max_rect(drawer_rect), |ui| {
         ui.painter().rect_filled(drawer_rect, CornerRadius::ZERO, p.card);
         ui.painter().rect_stroke(
             drawer_rect,
@@ -206,9 +204,7 @@ pub fn show_navigation_drawer(
             });
         });
     });
-    if drawer_id.response.clicked() {
-        // Prevent click-through
-    }
+    if drawer_id.response.clicked() {}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -219,7 +215,6 @@ pub fn show_display(
     disp_h: f32,
     bounce: f32,
     copied_timer: &mut f32,
-    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -314,8 +309,7 @@ pub fn show_display(
                         .truncate()
                         .selectable(false),
                 );
-                let b_val = if perf_mode { 0.0 } else { bounce };
-                ui.add_space((2.0 + b_val).max(0.0));
+                ui.add_space((2.0 + bounce).max(0.0));
                 let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
                 let chars = calc.display.chars().count().max(1) as f32;
                 let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
@@ -334,9 +328,7 @@ pub fn show_display(
             });
         });
 
-    if !perf_mode {
-        bevel(ui.painter(), resp.response.rect, 10, p);
-    }
+    bevel(ui.painter(), resp.response.rect, 10, p);
 
     if mode_clk {
         settings.expr_mode = !settings.expr_mode;
@@ -362,7 +354,6 @@ pub fn show_history_panel(
     settings: &mut Settings,
     history_open: &mut bool,
     frac: f32,
-    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -382,10 +373,9 @@ pub fn show_history_panel(
     let row_h = if cfg!(target_os = "android") { 24.0 } else { 16.0 };
     let hdr_h = if cfg!(target_os = "android") { 24.0 } else { 18.0 };
     let full_h = 18.0 + hdr_h + row_h * 5.0;
-    let render_frac = if perf_mode { 1.0 } else { frac };
 
     ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), (full_h * render_frac).max(1.0)),
+        Vec2::new(ui.available_width(), (full_h * frac).max(1.0)),
         egui::Layout::top_down(Align::LEFT),
         |ui| {
             ui.set_clip_rect(ui.max_rect());
@@ -493,9 +483,7 @@ pub fn show_history_panel(
                         }
                     }
                 });
-            if !perf_mode {
-                bevel(ui.painter(), resp.response.rect, 9, p);
-            }
+            bevel(ui.painter(), resp.response.rect, 9, p);
         },
     );
 
