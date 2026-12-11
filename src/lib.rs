@@ -233,6 +233,14 @@ impl CalculatorApp {
             return;
         }
         let target = self.mode.width();
+        if self.settings.performance_mode {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(target, win_h)));
+            self.last_width = target;
+            self.mode_anim_active = false;
+            return;
+        }
+
         let moving = self.mode_spring.step(target, dt, 300.0, 32.0);
         let width = self.mode_spring.value.max(MIN_WIDTH);
         if (width - self.last_width).abs() >= 4.0 || !moving {
@@ -434,6 +442,18 @@ impl CalculatorApp {
             }
         }
 
+        section_title(ui, "Performance & Animations", p);
+        if let Some(i) = choice_grid(
+            ui,
+            "perf_mode",
+            &["Fluent & Bouncy", "Lightweight & Fast"],
+            usize::from(self.settings.performance_mode),
+            2,
+            p,
+        ) {
+            self.settings.performance_mode = i == 1;
+        }
+
         section_title(ui, "Calculation order", p);
         if let Some(i) = choice_grid(
             ui,
@@ -605,21 +625,27 @@ impl eframe::App for CalculatorApp {
 
         if self.calc.display != self.last_display {
             self.last_display.clone_from(&self.calc.display);
-            let bounce_amt = if self.calc.error.is_some() { 14.0 } else { 8.0 };
-            self.display_bounce = Spring::at(bounce_amt);
+            if !self.settings.performance_mode {
+                let bounce_amt = if self.calc.error.is_some() { 14.0 } else { 8.0 };
+                self.display_bounce = Spring::at(bounce_amt);
+            }
         }
-        if self.display_bounce.step(0.0, dt, 400.0, 20.0) {
+        if !self.settings.performance_mode && self.display_bounce.step(0.0, dt, 400.0, 20.0) {
             ui.ctx().request_repaint();
         }
         self.animate_window_width(ui, screen.height(), dt);
 
         let show_history = matches!(self.mode, Mode::Standard | Mode::Scientific)
             && (self.history_open || self.settings.history_pinned);
-        let hist_target = if show_history { 1.0 } else { 0.0 };
-        if self.history_spring.step(hist_target, dt, 340.0, 22.0) {
-            ui.ctx().request_repaint();
-        }
-        let hist_frac = self.history_spring.value.clamp(0.0, 1.06);
+        let hist_frac = if self.settings.performance_mode {
+            if show_history { 1.0 } else { 0.0 }
+        } else {
+            let hist_target = if show_history { 1.0 } else { 0.0 };
+            if self.history_spring.step(hist_target, dt, 340.0, 22.0) {
+                ui.ctx().request_repaint();
+            }
+            self.history_spring.value.clamp(0.0, 1.06)
+        };
 
         let before = self.settings;
         let arranging = self.arrange_mode || ui.input(|i| i.modifiers.alt);
@@ -760,6 +786,7 @@ impl eframe::App for CalculatorApp {
                             &mut self.drag,
                             arranging,
                             dt,
+                            self.settings.performance_mode,
                             ui,
                             &p,
                         );
