@@ -215,6 +215,7 @@ pub fn show_display(
     disp_h: f32,
     bounce: f32,
     copied_timer: &mut f32,
+    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -309,7 +310,8 @@ pub fn show_display(
                         .truncate()
                         .selectable(false),
                 );
-                ui.add_space((2.0 + bounce).max(0.0));
+                let b_val = if perf_mode { 0.0 } else { bounce };
+                ui.add_space((2.0 + b_val).max(0.0));
                 let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
                 let chars = calc.display.chars().count().max(1) as f32;
                 let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
@@ -328,7 +330,9 @@ pub fn show_display(
             });
         });
 
-    bevel(ui.painter(), resp.response.rect, 10, p);
+    if !perf_mode {
+        bevel(ui.painter(), resp.response.rect, 10, p);
+    }
 
     if mode_clk {
         settings.expr_mode = !settings.expr_mode;
@@ -354,6 +358,7 @@ pub fn show_history_panel(
     settings: &mut Settings,
     history_open: &mut bool,
     frac: f32,
+    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -373,9 +378,10 @@ pub fn show_history_panel(
     let row_h = if cfg!(target_os = "android") { 24.0 } else { 16.0 };
     let hdr_h = if cfg!(target_os = "android") { 24.0 } else { 18.0 };
     let full_h = 18.0 + hdr_h + row_h * 5.0;
+    let render_frac = if perf_mode { 1.0 } else { frac };
 
     ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), (full_h * frac).max(1.0)),
+        Vec2::new(ui.available_width(), (full_h * render_frac).max(1.0)),
         egui::Layout::top_down(Align::LEFT),
         |ui| {
             ui.set_clip_rect(ui.max_rect());
@@ -483,7 +489,9 @@ pub fn show_history_panel(
                         }
                     }
                 });
-            bevel(ui.painter(), resp.response.rect, 9, p);
+            if !perf_mode {
+                bevel(ui.painter(), resp.response.rect, 9, p);
+            }
         },
     );
 
