@@ -60,7 +60,7 @@ fn refresh_android_accent() -> Option<Color32> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub enum Mode {
     Standard,
     Scientific,
     Date,
