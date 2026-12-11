@@ -116,7 +116,7 @@ pub fn show_navigation_drawer(
     ui.painter().rect_filled(
         screen,
         CornerRadius::ZERO,
-        Color32::from_black_alpha(120),
+        Color32::from_black_alpha(130),
     );
     if scrim_resp.clicked() {
         *drawer_open = false;
@@ -132,10 +132,10 @@ pub fn show_navigation_drawer(
             StrokeKind::Inside,
         );
 
-        ui.add_space(20.0);
+        ui.add_space(22.0);
         ui.horizontal(|ui| {
             ui.add_space(16.0);
-            ui.add(egui::Label::new(RichText::new("Calculator").size(20.0).strong().color(p.text)).selectable(false));
+            ui.add(egui::Label::new(RichText::new("Calculator (Redesigned)").size(18.0).strong().color(p.text)).selectable(false));
         });
         ui.add_space(12.0);
         ui.painter().line_segment(
@@ -146,7 +146,7 @@ pub fn show_navigation_drawer(
 
         let mut nav_item = |ui: &mut egui::Ui, badge: &str, title: &str, mode: Option<crate::Mode>, is_settings: bool| {
             let active = if is_settings { *show_settings } else { !*show_settings && current_mode == &mode.unwrap() };
-            let (r, _) = ui.allocate_exact_size(Vec2::new(drawer_rect.width() - 24.0, 44.0), egui::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(Vec2::new(drawer_rect.width() - 24.0, 46.0), egui::Sense::hover());
             let resp = ui.interact(r, egui::Id::unique(("nav", title)), egui::Sense::click());
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -159,13 +159,12 @@ pub fn show_navigation_drawer(
                 painter.rect_filled(r, CornerRadius::same(8), p.function);
             }
 
-            // Universal text badge box (guaranteed 100% font compatibility across Windows & Android)
-            let badge_rect = Rect::from_min_size(Pos2::new(r.left() + 14.0, r.center().y - 10.0), Vec2::new(28.0, 20.0));
+            let badge_rect = Rect::from_min_size(Pos2::new(r.left() + 14.0, r.center().y - 10.0), Vec2::new(30.0, 20.0));
             painter.rect(badge_rect, CornerRadius::same(4), if active { p.accent } else { p.card_alt }, Stroke::new(1.0, p.border), StrokeKind::Inside);
             painter.text(badge_rect.center(), Align2::CENTER_CENTER, badge, FontId::proportional(11.0), if active { p.on_accent } else { p.text_muted });
 
             painter.text(
-                Pos2::new(r.left() + 52.0, r.center().y),
+                Pos2::new(r.left() + 56.0, r.center().y),
                 Align2::LEFT_CENTER,
                 title,
                 FontId::proportional(14.0),
@@ -300,7 +299,6 @@ pub fn show_display(
 
             ui.add_space(2.0);
 
-            // Phase 2: Live Tape Display (renders last 2 recent entries floating above the main line)
             if calc.error.is_none() && !calc.entries.is_empty() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -331,22 +329,22 @@ pub fn show_display(
                     None => (calc.history.as_str(), p.text_muted),
                 };
                 ui.add(
-                    egui::Label::new(RichText::new(line).size(13.0).color(col))
+                    egui::Label::new(RichText::new(line).size(14.0).color(col))
                         .truncate()
                         .selectable(false),
                 );
                 let b_val = if perf_mode { 0.0 } else { bounce };
                 ui.add_space((1.0 + b_val).max(0.0));
-                let max_num = (disp_h * 0.42).clamp(30.0, 52.0);
+                let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
                 let chars = calc.display.chars().count().max(1) as f32;
-                let size = ((ui.available_width() / (chars * 0.56)).clamp(22.0, max_num) / 4.0)
+                let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
                     .floor()
                     * 4.0;
                 let main_col = if calc.error.is_some() { p.error } else { p.text };
                 ui.add(
                     egui::Label::new(
                         RichText::new(&calc.display)
-                            .size(size.max(22.0))
+                            .size(size.max(24.0))
                             .color(main_col),
                     )
                     .wrap_mode(egui::TextWrapMode::Extend)
