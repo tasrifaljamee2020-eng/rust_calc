@@ -171,6 +171,7 @@ pub struct Settings {
     pub history_pinned: bool,
     pub expr_mode: bool,
     pub always_on_top: bool,
+    pub performance_mode: bool,
     pub key_order: [usize; TOTAL_KEYS],
 }
 
@@ -184,6 +185,7 @@ impl Default for Settings {
             history_pinned: false,
             expr_mode: true,
             always_on_top: false,
+            performance_mode: false,
             key_order: default_key_order(),
         }
     }
@@ -192,7 +194,7 @@ impl Default for Settings {
 impl Settings {
     pub fn to_text(&self) -> String {
         let mut s = format!(
-            "appearance={}\ndark_style={}\nmaterial={}\naccent={}\nhistory_pinned={}\nexpr_mode={}\nalways_on_top={}\n",
+            "appearance={}\ndark_style={}\nmaterial={}\naccent={}\nhistory_pinned={}\nexpr_mode={}\nalways_on_top={}\nperformance_mode={}\n",
             self.appearance as usize,
             self.dark_style as usize,
             self.material as usize,
@@ -200,6 +202,7 @@ impl Settings {
             usize::from(self.history_pinned),
             usize::from(self.expr_mode),
             usize::from(self.always_on_top),
+            usize::from(self.performance_mode),
         );
         if self.key_order != default_key_order() {
             let list: Vec<String> = self.key_order.iter().map(ToString::to_string).collect();
@@ -244,6 +247,7 @@ impl Settings {
                 "history_pinned" => s.history_pinned = n != 0,
                 "expr_mode" => s.expr_mode = n != 0,
                 "always_on_top" => s.always_on_top = n != 0,
+                "performance_mode" => s.performance_mode = n != 0,
                 _ => {}
             }
         }
@@ -463,7 +467,6 @@ impl Palette {
                 text = Color32::WHITE;
                 text_muted = Color32::from_rgb(0xD8, 0xD8, 0xE0);
             } else {
-                // Subtle accent harmony keeps solid themes lively and cohesive.
                 card = card.lerp_to_gamma(accent, 0.035);
                 number = number.lerp_to_gamma(accent, 0.025);
                 function = function.lerp_to_gamma(accent, 0.055);
@@ -587,7 +590,7 @@ pub fn make_app_icon(accent: Color32) -> egui::IconData {
 }
 
 // ---------------------------------------------------------------------------
-// Dynamic Accent (Windows Registry + Android Material You), DWM & RAM Trim
+// Dynamic Accent, DWM & RAM Trim
 // ---------------------------------------------------------------------------
 
 static DYNAMIC_ACCENT: AtomicU32 = AtomicU32::new(0);
