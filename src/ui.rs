@@ -117,6 +117,7 @@ pub fn show_display(
     let mut ans_clk = false;
     let mut undo_clk = false;
     let mut copy_clk = false;
+    let chip_h = if cfg!(target_os = "android") { 26.0 } else { 20.0 };
 
     let resp = egui::Frame::new()
         .fill(p.card)
@@ -130,7 +131,8 @@ pub fn show_display(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let chip = |ui: &mut egui::Ui, label: &str, w: f32, active: bool, id: &str| {
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 20.0), egui::Sense::hover());
+                    let (r, _) =
+                        ui.allocate_exact_size(Vec2::new(w, chip_h), egui::Sense::hover());
                     let res = ui.interact(r, egui::Id::unique(id), egui::Sense::click());
                     if res.has_focus() {
                         res.surrender_focus();
@@ -171,21 +173,21 @@ pub fn show_display(
                 };
 
                 let mode_lbl = if settings.expr_mode { "BEDMAS" } else { "Chain" };
-                mode_clk = chip(ui, mode_lbl, 54.0, false, "chip_mode");
+                mode_clk = chip(ui, mode_lbl, 56.0, false, "chip_mode");
                 if scientific {
                     let ang_lbl = if calc.angle == AngleMode::Deg { "DEG" } else { "RAD" };
-                    angle_clk = chip(ui, ang_lbl, 36.0, false, "chip_ang");
+                    angle_clk = chip(ui, ang_lbl, 38.0, false, "chip_ang");
                 }
                 if calc.last_answer.is_some() {
-                    ans_clk = chip(ui, "ANS", 34.0, false, "chip_ans");
+                    ans_clk = chip(ui, "ANS", 36.0, false, "chip_ans");
                 }
                 if calc.can_undo() {
-                    undo_clk = chip(ui, "Undo", 38.0, false, "chip_undo");
+                    undo_clk = chip(ui, "Undo", 40.0, false, "chip_undo");
                 }
                 if calc.error.is_none() {
                     let copied = *copied_timer > 0.0;
                     let copy_lbl = if copied { "Copied" } else { "Copy" };
-                    copy_clk = chip(ui, copy_lbl, 46.0, copied, "chip_copy");
+                    copy_clk = chip(ui, copy_lbl, 48.0, copied, "chip_copy");
                 }
             });
 
@@ -262,8 +264,9 @@ pub fn show_history_panel(
     let mut toggle_pin = false;
     let count = calc.entries.len().min(MAX_HISTORY);
     let pinned = settings.history_pinned;
-    let row_h = if cfg!(target_os = "android") { 18.0 } else { 14.0 };
-    let full_h = 34.0 + row_h * 5.0;
+    let row_h = if cfg!(target_os = "android") { 24.0 } else { 16.0 };
+    let hdr_h = if cfg!(target_os = "android") { 24.0 } else { 18.0 };
+    let full_h = 18.0 + hdr_h + row_h * 5.0;
 
     ui.allocate_ui_with_layout(
         Vec2::new(ui.available_width(), (full_h * frac).max(1.0)),
@@ -291,11 +294,11 @@ pub fn show_history_panel(
                             .selectable(false),
                         );
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            let pin_w = if pinned { 48.0 } else { 34.0 };
+                            let pin_w = if pinned { 50.0 } else { 36.0 };
                             let pin_lbl = if pinned { "Pinned" } else { "Pin" };
                             if small_btn(
                                 ui,
-                                Vec2::new(pin_w, 18.0),
+                                Vec2::new(pin_w, hdr_h),
                                 pin_lbl,
                                 pinned,
                                 egui::Id::unique("hpin"),
@@ -306,7 +309,7 @@ pub fn show_history_panel(
                             if count > 0
                                 && small_btn(
                                     ui,
-                                    Vec2::new(40.0, 18.0),
+                                    Vec2::new(42.0, hdr_h),
                                     "Clear",
                                     false,
                                     egui::Id::unique("hclr"),
@@ -424,7 +427,7 @@ fn paint_key(
     let border = if floating || target || active {
         p.accent
     } else if is_eq {
-        base.lerp_to_gamma(Color32::BLACK, 0.14)
+        base.lerp_to_gamma(Color32::BLACK, 0.16)
     } else {
         p.border
     };
@@ -464,7 +467,7 @@ fn paint_key(
         Stroke::new(stroke_w, border),
         StrokeKind::Inside,
     );
-    if !is_eq && !pressed {
+    if !pressed {
         bevel(painter, body, CORNER_RADIUS, p);
     }
 
@@ -495,7 +498,7 @@ pub fn show_keypad(
     p: &Palette,
 ) {
     let (area, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
-    let gap = 5.0;
+    let gap = if cfg!(target_os = "android") { 6.0 } else { 5.0 };
     let stacked = scientific && area.width() < 500.0;
     let active_slots = if scientific { TOTAL_KEYS } else { STD_COUNT };
     let mut rects = [Rect::NOTHING; TOTAL_KEYS];
@@ -503,7 +506,7 @@ pub fn show_keypad(
     let ch;
 
     if stacked {
-        let sci_h = (area.height() * 0.35).max(96.0);
+        let sci_h = (area.height() * 0.35).max(88.0);
         let cw_sci = ((area.width() - gap * 4.0) / 5.0).max(24.0);
         let ch_sci = ((sci_h - gap * 2.0) / 3.0).max(24.0);
         for j in 0..SCI_COUNT {
@@ -515,9 +518,9 @@ pub fn show_keypad(
         }
 
         let std_y0 = area.min.y + sci_h + 8.0;
-        let std_h = (area.max.y - std_y0).max(130.0);
+        let std_h = (area.max.y - std_y0).max(120.0);
         cw = ((area.width() - gap * 3.0) / 4.0).max(24.0);
-        ch = ((std_h - gap * 4.0) / 5.0).max(24.0);
+        ch = ((std_h - gap * 4.0) / 5.0).max(22.0);
         for (i, &g) in STD_SLOTS.iter().enumerate() {
             let x0 = area.min.x + g.col as f32 * (cw + gap);
             let y0 = std_y0 + g.row as f32 * (ch + gap);
@@ -533,7 +536,7 @@ pub fn show_keypad(
             STD_COLS
         };
         cw = ((area.width() - gap * (cols as f32 - 1.0) - sec_gap) / cols as f32).max(24.0);
-        ch = ((area.height() - gap * (GRID_ROWS as f32 - 1.0)) / GRID_ROWS as f32).max(24.0);
+        ch = ((area.height() - gap * (GRID_ROWS as f32 - 1.0)) / GRID_ROWS as f32).max(22.0);
 
         let x_of = |col: usize| {
             let extra = if scientific && col >= SCI_COLS {
@@ -565,7 +568,7 @@ pub fn show_keypad(
 
     let dim = cw.min(ch);
     let font_lg = ((dim * 0.36).clamp(16.0, 32.0) / 4.0).floor() * 4.0;
-    let font_sm = ((dim * 0.26).clamp(12.0, 22.0) / 2.0).floor() * 2.0;
+    let font_sm = ((dim * 0.26).clamp(12.0, 20.0) / 4.0).floor() * 4.0;
 
     let ptr = ui.input(|i| i.pointer.interact_pos());
     let hover_slot = drag.and_then(|d| {
@@ -667,7 +670,15 @@ pub fn show_keypad(
     if let Some(d) = *drag {
         if ui.input(|i| i.pointer.any_down()) {
             if let Some(pos) = ptr {
-                let fr = Rect::from_center_size(pos - d.offset, rects[d.src_slot].size() * 1.06);
+                let lift = if cfg!(target_os = "android") {
+                    Vec2::new(0.0, -18.0)
+                } else {
+                    Vec2::ZERO
+                };
+                let fr = Rect::from_center_size(
+                    pos - d.offset + lift,
+                    rects[d.src_slot].size() * 1.06,
+                );
                 paint_key(
                     ui.painter(),
                     fr,
