@@ -37,7 +37,7 @@ jobs:
           CARGO_APK_RELEASE_KEYSTORE: /tmp/release.keystore
           CARGO_APK_RELEASE_KEYSTORE_PASSWORD: android
           CARGO_APK_RELEASE_KEY_PASSWORD: android
-        run: cargo apk build --release
+        run: cargo apk build --lib --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
