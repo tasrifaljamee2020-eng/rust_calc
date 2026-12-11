@@ -101,6 +101,116 @@ pub fn icon_button(
     resp.on_hover_text(tip).clicked()
 }
 
+pub fn show_navigation_drawer(
+    ui: &mut egui::Ui,
+    current_mode: &mut crate::Mode,
+    drawer_open: &mut bool,
+    show_settings: &mut bool,
+    pending_trim: &mut bool,
+    p: &Palette,
+) {
+    let screen = ui.ctx().screen_rect();
+    let drawer_w = (screen.width() * 0.72).clamp(240.0, 300.0);
+
+    // Dark backdrop overlay behind the sliding drawer
+    let scrim_resp = ui.interact(screen, egui::Id::unique("nav_scrim"), egui::Sense::click());
+    ui.painter().rect_filled(
+        screen,
+        CornerRadius::ZERO,
+        Color32::from_black_alpha(120),
+    );
+    if scrim_resp.clicked() {
+        *drawer_open = false;
+    }
+
+    // Sliding Drawer panel
+    let drawer_rect = Rect::from_min_max(screen.min, Pos2::new(screen.min.x + drawer_w, screen.max.y));
+    let drawer_id = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(drawer_rect), |ui| {
+        ui.painter().rect_filled(drawer_rect, CornerRadius::ZERO, p.card);
+        ui.painter().rect_stroke(
+            drawer_rect,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, p.border),
+            StrokeKind::Inside,
+        );
+
+        ui.add_space(20.0);
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            ui.add(egui::Label::new(RichText::new("Calculator").size(20.0).strong().color(p.text)).selectable(false));
+        });
+        ui.add_space(12.0);
+        ui.painter().line_segment(
+            [Pos2::new(drawer_rect.left() + 16.0, ui.cursor().top()), Pos2::new(drawer_rect.right() - 16.0, ui.cursor().top())],
+            Stroke::new(1.0, p.border),
+        );
+        ui.add_space(12.0);
+
+        let mut nav_item = |ui: &mut egui::Ui, icon: &str, title: &str, mode: Option<crate::Mode>, is_settings: bool| {
+            let active = if is_settings { *show_settings } else { !*show_settings && current_mode == &mode.unwrap() };
+            let (r, _) = ui.allocate_exact_size(Vec2::new(drawer_rect.width() - 24.0, 44.0), egui::Sense::hover());
+            let resp = ui.interact(r, egui::Id::unique(("nav", title)), egui::Sense::click());
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let painter = ui.painter();
+            if active {
+                painter.rect_filled(r, CornerRadius::same(8), p.accent.gamma_multiply(0.25));
+                painter.rect_filled(Rect::from_min_size(r.min, Vec2::new(3.5, r.height())), CornerRadius::same(2), p.accent);
+            } else if resp.hovered() {
+                painter.rect_filled(r, CornerRadius::same(8), p.function);
+            }
+            painter.text(
+                Pos2::new(r.left() + 16.0, r.center().y),
+                Align2::LEFT_CENTER,
+                icon,
+                FontId::proportional(16.0),
+                if active { p.accent } else { p.text_muted },
+            );
+            painter.text(
+                Pos2::new(r.left() + 48.0, r.center().y),
+                Align2::LEFT_CENTER,
+                title,
+                FontId::proportional(14.0),
+                if active { p.text } else { p.text_muted },
+            );
+            if resp.clicked() {
+                if is_settings {
+                    *show_settings = true;
+                } else {
+                    *show_settings = false;
+                    *current_mode = mode.unwrap();
+                }
+                *drawer_open = false;
+                *pending_trim = true;
+            }
+            ui.add_space(4.0);
+        };
+
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            ui.vertical(|ui| {
+                ui.add(egui::Label::new(RichText::new("MODES").size(11.0).color(p.text_muted)).selectable(false));
+                ui.add_space(4.0);
+                nav_item(ui, "🧮", "Standard", Some(crate::Mode::Standard), false);
+                nav_item(ui, "🔬", "Scientific", Some(crate::Mode::Scientific), false);
+                ui.add_space(10.0);
+                ui.add(egui::Label::new(RichText::new("TOOLS").size(11.0).color(p.text_muted)).selectable(false));
+                ui.add_space(4.0);
+                nav_item(ui, "📅", "Date Calculation", Some(crate::Mode::Date), false);
+                nav_item(ui, "⚖️", "Unit Converter", Some(crate::Mode::Convert), false);
+                ui.add_space(10.0);
+                ui.add(egui::Label::new(RichText::new("SYSTEM").size(11.0).color(p.text_muted)).selectable(false));
+                ui.add_space(4.0);
+                nav_item(ui, "⚙️", "Settings", None, true);
+            });
+        });
+    });
+    if drawer_id.response.clicked() {
+        // Prevent click-through
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn show_display(
     calc: &mut Calculator,
@@ -109,6 +219,7 @@ pub fn show_display(
     disp_h: f32,
     bounce: f32,
     copied_timer: &mut f32,
+    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -203,7 +314,8 @@ pub fn show_display(
                         .truncate()
                         .selectable(false),
                 );
-                ui.add_space((2.0 + bounce).max(0.0));
+                let b_val = if perf_mode { 0.0 } else { bounce };
+                ui.add_space((2.0 + b_val).max(0.0));
                 let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
                 let chars = calc.display.chars().count().max(1) as f32;
                 let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
@@ -222,7 +334,9 @@ pub fn show_display(
             });
         });
 
-    bevel(ui.painter(), resp.response.rect, 10, p);
+    if !perf_mode {
+        bevel(ui.painter(), resp.response.rect, 10, p);
+    }
 
     if mode_clk {
         settings.expr_mode = !settings.expr_mode;
@@ -248,6 +362,7 @@ pub fn show_history_panel(
     settings: &mut Settings,
     history_open: &mut bool,
     frac: f32,
+    perf_mode: bool,
     ui: &mut egui::Ui,
     p: &Palette,
 ) {
@@ -267,9 +382,10 @@ pub fn show_history_panel(
     let row_h = if cfg!(target_os = "android") { 24.0 } else { 16.0 };
     let hdr_h = if cfg!(target_os = "android") { 24.0 } else { 18.0 };
     let full_h = 18.0 + hdr_h + row_h * 5.0;
+    let render_frac = if perf_mode { 1.0 } else { frac };
 
     ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), (full_h * frac).max(1.0)),
+        Vec2::new(ui.available_width(), (full_h * render_frac).max(1.0)),
         egui::Layout::top_down(Align::LEFT),
         |ui| {
             ui.set_clip_rect(ui.max_rect());
@@ -377,7 +493,9 @@ pub fn show_history_panel(
                         }
                     }
                 });
-            bevel(ui.painter(), resp.response.rect, 9, p);
+            if !perf_mode {
+                bevel(ui.painter(), resp.response.rect, 9, p);
+            }
         },
     );
 
@@ -470,7 +588,7 @@ fn paint_key(
         Stroke::new(stroke_w, border),
         StrokeKind::Inside,
     );
-    if !pressed {
+    if !pressed && !perf_mode {
         bevel(painter, body, CORNER_RADIUS, p);
     }
 
