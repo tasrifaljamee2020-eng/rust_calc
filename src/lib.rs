@@ -307,7 +307,7 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     }));
 
     if let Some(dir) = app.internal_data_path() {
-        set_storage_dir(dir);
+        std::env::set_var("XDG_CONFIG_HOME", dir);
     }
     let options = eframe::NativeOptions {
         android_app: Some(app),
