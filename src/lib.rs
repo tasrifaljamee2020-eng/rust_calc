@@ -60,7 +60,7 @@ fn refresh_android_accent() -> Option<Color32> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
+enum Mode {
     Standard,
     Scientific,
     Date,
@@ -284,7 +284,6 @@ impl CalculatorApp {
         ui.horizontal(|ui| {
             let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
 
-            // Hamburger Menu button on the far left
             let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
             if icon_button(
                 ui,
@@ -664,6 +663,7 @@ impl eframe::App for CalculatorApp {
                     Vec2::new(content_w, avail.height()),
                 );
 
+                let perf_mode = self.settings.performance_mode;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
                     self.show_header(ui, &p);
                     ui.add_space(8.0);
@@ -747,7 +747,7 @@ impl eframe::App for CalculatorApp {
                             disp_h,
                             self.display_bounce.value,
                             &mut self.copied_timer,
-                            self.settings.performance_mode,
+                            perf_mode,
                             ui,
                             &p,
                         );
@@ -759,7 +759,7 @@ impl eframe::App for CalculatorApp {
                                 &mut self.settings,
                                 &mut self.history_open,
                                 hist_frac,
-                                self.settings.performance_mode,
+                                perf_mode,
                                 ui,
                                 &p,
                             );
@@ -774,7 +774,7 @@ impl eframe::App for CalculatorApp {
                             &mut self.drag,
                             arranging,
                             dt,
-                            self.settings.performance_mode,
+                            perf_mode,
                             ui,
                             &p,
                         );
