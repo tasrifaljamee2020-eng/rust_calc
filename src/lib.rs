@@ -18,6 +18,48 @@ const TOOL_WIDTH: f32 = 388.0;
 const MIN_WIDTH: f32 = 360.0;
 const WINDOW_HEIGHT: f32 = 532.0;
 
+#[cfg(target_os = "android")]
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> =
+    std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+fn refresh_android_accent() -> Option<Color32> {
+    use jni::{
+        objects::{JObject, JValue},
+        JavaVM,
+    };
+    let app = ANDROID_APP.get()?;
+    let vm_ptr = app.vm_as_ptr();
+    let act_ptr = app.activity_as_ptr();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(act_ptr.cast()) };
+    // android.R.color.system_accent1_500 (Material You on Android 12+ / API 31+)
+    let res = env
+        .call_method(&activity, "getColor", "(I)I", &[JValue::Int(0x0106_003e)])
+        .ok();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+        return None;
+    }
+    let argb = res?.i().ok()? as u32;
+    let c = Color32::from_rgb(
+        ((argb >> 16) & 0xFF) as u8,
+        ((argb >> 8) & 0xFF) as u8,
+        (argb & 0xFF) as u8,
+    );
+    set_dynamic_accent(c);
+    Some(c)
+}
+
+#[cfg(not(target_os = "android"))]
+fn refresh_android_accent() -> Option<Color32> {
+    None
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Standard,
@@ -165,7 +207,27 @@ impl CalculatorApp {
         self.backdrop_applied = Some(wanted);
     }
 
-    fn animate_window_width(&mut self, ui: &egui::Ui, dt: f32) {
+    fn switch_mode(&mut self, new_mode: Mode, cur_w: f32) {
+        if self.mode == new_mode {
+            return;
+        }
+        if new_mode == Mode::Scientific {
+            for (j, a) in self.anims[STD_COUNT..].iter_mut().enumerate() {
+                a.scale = Spring::at(0.82 - 0.02 * j as f32);
+            }
+        }
+        if matches!(new_mode, Mode::Date | Mode::Convert) {
+            self.arrange_mode = false;
+            self.history_open = false;
+            self.drag = None;
+        }
+        self.mode_spring = Spring::at(cur_w.max(MIN_WIDTH));
+        self.last_width = cur_w;
+        self.mode_anim_active = true;
+        self.mode = new_mode;
+    }
+
+    fn animate_window_width(&mut self, ui: &egui::Ui, win_h: f32, dt: f32) {
         if cfg!(target_os = "android") || !self.mode_anim_active {
             self.mode_anim_active = false;
             return;
@@ -175,9 +237,8 @@ impl CalculatorApp {
         let width = self.mode_spring.value.max(MIN_WIDTH);
         if (width - self.last_width).abs() >= 4.0 || !moving {
             let snapped = if moving { width.round() } else { target };
-            let height = ui.max_rect().height();
             ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(snapped, height)));
+                .send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(snapped, win_h)));
             self.last_width = snapped;
         }
         if moving {
@@ -190,7 +251,7 @@ impl CalculatorApp {
         }
     }
 
-    fn show_header(&mut self, ui: &mut egui::Ui, cur_w: f32, p: &Palette) {
+    fn show_header(&mut self, ui: &mut egui::Ui, win_w: f32, p: &Palette) {
         if self.show_settings {
             ui.horizontal(|ui| {
                 ui.add(
@@ -198,8 +259,9 @@ impl CalculatorApp {
                         .selectable(false),
                 );
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
                     let (r, _) =
-                        ui.allocate_exact_size(Vec2::new(64.0, 28.0), egui::Sense::hover());
+                        ui.allocate_exact_size(Vec2::new(68.0, h), egui::Sense::hover());
                     if pill_btn(ui, r, "Done", true, false, egui::Id::unique("sdone"), p) {
                         self.show_settings = false;
                         self.pending_trim = true;
@@ -217,17 +279,22 @@ impl CalculatorApp {
                 Mode::Date => 2,
                 Mode::Convert => 3,
             };
+            let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 25.0 };
             let right_w = if matches!(self.mode, Mode::Standard | Mode::Scientific) {
-                if cfg!(target_os = "android") { 94.0 } else { 122.0 }
+                if cfg!(target_os = "android") {
+                    btn_sz * 3.0 + 9.0
+                } else {
+                    btn_sz * 4.0 + 12.0
+                }
             } else if cfg!(target_os = "android") {
-                34.0
+                btn_sz + 3.0
             } else {
-                62.0
+                btn_sz * 2.0 + 6.0
             };
 
             let avail_tabs = (ui.available_width() - right_w - 6.0).max(160.0);
             let tw = ((avail_tabs - 9.0) / 4.0).clamp(38.0, 74.0);
-            let tabs = if avail_tabs < 232.0 {
+            let tabs = if avail_tabs < 236.0 {
                 [("Std", tw), ("Sci", tw), ("Date", tw), ("Unit", tw)]
             } else {
                 [("Standard", tw), ("Scientific", tw), ("Date", tw), ("Units", tw)]
@@ -235,28 +302,22 @@ impl CalculatorApp {
 
             if let Some(i) = segmented_bar_widths(ui, "mode", tabs, sel, true, p) {
                 let new_mode = [Mode::Standard, Mode::Scientific, Mode::Date, Mode::Convert][i];
-                if new_mode == Mode::Scientific {
-                    for (j, a) in self.anims[STD_COUNT..].iter_mut().enumerate() {
-                        a.scale = Spring::at(0.82 - 0.02 * j as f32);
-                    }
-                }
-                if matches!(new_mode, Mode::Date | Mode::Convert) {
-                    self.arrange_mode = false;
-                    self.history_open = false;
-                    self.drag = None;
-                }
-                self.mode_spring = Spring::at(cur_w.max(MIN_WIDTH));
-                self.last_width = cur_w;
-                self.mode_anim_active = true;
-                self.mode = new_mode;
+                self.switch_mode(new_mode, win_w);
             }
 
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                let btn_sz = if cfg!(target_os = "android") { 28.0 } else { 25.0 };
 
                 let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
-                if icon_button(ui, mr, false, HeaderIcon::Menu, egui::Id::unique("menu"), "Settings", p) {
+                if icon_button(
+                    ui,
+                    mr,
+                    false,
+                    HeaderIcon::Menu,
+                    egui::Id::unique("menu"),
+                    "Settings (Ctrl+,)",
+                    p,
+                ) {
                     self.show_settings = true;
                     self.arrange_mode = false;
                     self.drag = None;
@@ -264,7 +325,8 @@ impl CalculatorApp {
 
                 #[cfg(not(target_os = "android"))]
                 {
-                    let (pr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+                    let (pr, _) =
+                        ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
                     if icon_button(
                         ui,
                         pr,
@@ -279,7 +341,8 @@ impl CalculatorApp {
                 }
 
                 if matches!(self.mode, Mode::Standard | Mode::Scientific) {
-                    let (ar, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+                    let (ar, _) =
+                        ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
                     if icon_button(
                         ui,
                         ar,
@@ -293,7 +356,8 @@ impl CalculatorApp {
                         self.drag = None;
                     }
 
-                    let (hr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+                    let (hr, _) =
+                        ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
                     let hist_active = self.history_open || self.settings.history_pinned;
                     let has_items = !self.calc.entries.is_empty();
                     if icon_button(
@@ -302,7 +366,7 @@ impl CalculatorApp {
                         hist_active,
                         HeaderIcon::History(has_items),
                         egui::Id::unique("hbtn"),
-                        "History",
+                        "History (Ctrl+H)",
                         p,
                     ) {
                         if self.settings.history_pinned {
@@ -334,9 +398,9 @@ impl CalculatorApp {
         if let Some(i) = choice_grid(
             ui,
             "ds",
-            &["Standard", "Black", "Midnight", "Mocha"],
+            &["Standard", "Black", "Midnight", "Mocha", "Emerald", "Rosewood"],
             self.settings.dark_style as usize,
-            4,
+            3,
             p,
         ) {
             self.settings.dark_style = DarkStyle::ALL[i];
@@ -359,9 +423,11 @@ impl CalculatorApp {
                 ui.add_space(4.0);
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Not supported on this Windows version. Using solid colours.")
-                            .size(12.0)
-                            .color(p.error),
+                        RichText::new(
+                            "Not supported on this Windows version. Using solid colours.",
+                        )
+                        .size(12.0)
+                        .color(p.error),
                     )
                     .selectable(false),
                 );
@@ -381,16 +447,17 @@ impl CalculatorApp {
             self.calc.set_expr_mode(self.settings.expr_mode);
         }
 
-        section_title(ui, "Accent colour (A = follow system)", p);
+        section_title(ui, "Accent colour (A = wallpaper / system)", p);
         if let Some(i) = accent_swatches(ui, self.settings.accent, self.system_accent, p) {
             self.settings.accent = i;
         }
 
         if self.settings.key_order != default_key_order() {
             section_title(ui, "Button layout", p);
+            let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
             if small_btn(
                 ui,
-                Vec2::new(150.0, 28.0),
+                Vec2::new(156.0, h),
                 "Reset button positions",
                 false,
                 egui::Id::unique("rk"),
@@ -413,7 +480,7 @@ impl eframe::App for CalculatorApp {
         let focused = ui.input(|i| i.focused);
 
         if focused && !self.was_focused {
-            if let Some(a) = system_accent() {
+            if let Some(a) = refresh_android_accent().or_else(system_accent) {
                 self.system_accent = a;
             }
             self.backdrop_applied = None;
@@ -436,7 +503,8 @@ impl eframe::App for CalculatorApp {
             self.pending_trim = false;
         }
 
-        if cfg!(not(target_os = "android")) && self.top_applied != Some(self.settings.always_on_top) {
+        if cfg!(not(target_os = "android")) && self.top_applied != Some(self.settings.always_on_top)
+        {
             let lvl = if self.settings.always_on_top {
                 egui::viewport::WindowLevel::AlwaysOnTop
             } else {
@@ -462,6 +530,42 @@ impl eframe::App for CalculatorApp {
             self.copied_timer = (self.copied_timer - dt).max(0.0);
             if self.copied_timer > 0.0 {
                 ui.ctx().request_repaint();
+            }
+        }
+
+        // Global shortcuts (Ctrl+1..4 modes, Ctrl+H history, Ctrl+, settings)
+        let mut shortcut_mode = None;
+        let mut toggle_hist = false;
+        let mut toggle_set = false;
+        ui.input(|i| {
+            let cmd = i.modifiers.ctrl || i.modifiers.command;
+            if cmd {
+                if i.key_pressed(egui::Key::Num1) {
+                    shortcut_mode = Some(Mode::Standard);
+                } else if i.key_pressed(egui::Key::Num2) {
+                    shortcut_mode = Some(Mode::Scientific);
+                } else if i.key_pressed(egui::Key::Num3) {
+                    shortcut_mode = Some(Mode::Date);
+                } else if i.key_pressed(egui::Key::Num4) {
+                    shortcut_mode = Some(Mode::Convert);
+                } else if i.key_pressed(egui::Key::H) {
+                    toggle_hist = true;
+                } else if i.key_pressed(egui::Key::Comma) {
+                    toggle_set = true;
+                }
+            }
+        });
+        if let Some(m) = shortcut_mode {
+            self.show_settings = false;
+            self.switch_mode(m, screen.width());
+        } else if toggle_set {
+            self.show_settings = !self.show_settings;
+        } else if toggle_hist && matches!(self.mode, Mode::Standard | Mode::Scientific) {
+            if self.settings.history_pinned {
+                self.settings.history_pinned = false;
+                self.history_open = false;
+            } else {
+                self.history_open = !self.history_open;
             }
         }
 
@@ -507,7 +611,7 @@ impl eframe::App for CalculatorApp {
         if self.display_bounce.step(0.0, dt, 400.0, 20.0) {
             ui.ctx().request_repaint();
         }
-        self.animate_window_width(ui, dt);
+        self.animate_window_width(ui, screen.height(), dt);
 
         let show_history = matches!(self.mode, Mode::Standard | Mode::Scientific)
             && (self.history_open || self.settings.history_pinned);
@@ -540,15 +644,16 @@ impl eframe::App for CalculatorApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.canvas).inner_margin(margin))
             .show(ui, |ui| {
-                let content_w = ui.available_width().min(max_box_w);
-                let pad_x = ((ui.available_width() - content_w) * 0.5).max(0.0);
+                let avail = ui.available_rect_before_wrap();
+                let content_w = avail.width().min(max_box_w);
+                let pad_x = ((avail.width() - content_w) * 0.5).max(0.0);
                 let content_rect = Rect::from_min_size(
-                    Pos2::new(ui.min_rect().left() + pad_x, ui.min_rect().top()),
-                    Vec2::new(content_w, ui.available_height()),
+                    Pos2::new(avail.left() + pad_x, avail.top()),
+                    Vec2::new(content_w, avail.height()),
                 );
 
                 ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-                    self.show_header(ui, content_w, &p);
+                    self.show_header(ui, screen.width(), &p);
                     ui.add_space(8.0);
 
                     if self.show_settings {
@@ -586,9 +691,14 @@ impl eframe::App for CalculatorApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(Align::Center),
                                         |ui| {
+                                            let bh = if cfg!(target_os = "android") {
+                                                28.0
+                                            } else {
+                                                24.0
+                                            };
                                             if small_btn(
                                                 ui,
-                                                Vec2::new(50.0, 24.0),
+                                                Vec2::new(50.0, bh),
                                                 "Done",
                                                 true,
                                                 egui::Id::unique("adone"),
@@ -599,7 +709,7 @@ impl eframe::App for CalculatorApp {
                                             }
                                             if small_btn(
                                                 ui,
-                                                Vec2::new(52.0, 24.0),
+                                                Vec2::new(52.0, bh),
                                                 "Reset",
                                                 false,
                                                 egui::Id::unique("arst"),
@@ -697,6 +807,8 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     std::panic::set_hook(Box::new(|info| {
         log::error!("CRASH: {info}");
     }));
+    let _ = ANDROID_APP.set(app.clone());
+    refresh_android_accent();
     if let Some(dir) = app.internal_data_path() {
         std::env::set_var("XDG_CONFIG_HOME", dir);
     }
