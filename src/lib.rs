@@ -592,4 +592,395 @@ impl eframe::App for CalculatorApp {
 
         if self.show_settings {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.show_setting
+                self.show_settings = false;
+            }
+        } else if self.arrange_mode || self.drag.is_some() {
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.arrange_mode = false;
+                self.drag = None;
+            }
+        } else if self.drawer_open {
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.drawer_open = false;
+            }
+        } else if self.history_open
+            && !self.settings.history_pinned
+            && ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            self.history_open = false;
+        } else if matches!(self.mode, Mode::Standard | Mode::Scientific) {
+            let (actions, copy_req) = self.calc.handle_keyboard(ui);
+            let limit = if self.mode == Mode::Scientific {
+                TOTAL_KEYS
+            } else {
+                STD_COUNT
+            };
+            for a in actions {
+                for slot in 0..limit {
+                    if ALL_KEYS[self.settings.key_order[slot]].action == a {
+                        self.anims[slot].scale = Spring::at(0.86);
+                        self.anims[slot].morph = Spring::at(1.0);
+                    }
+                }
+            }
+            if copy_req && self.calc.error.is_none() {
+                ui.ctx().copy_text(self.calc.display.clone());
+                self.copied_timer = 1.1;
+            }
+        }
+
+        let perf_mode = self.settings.performance_mode;
+        if self.calc.display != self.last_display {
+            self.last_display.clone_from(&self.calc.display);
+            if !perf_mode {
+                let bounce_amt = if self.calc.error.is_some() { 14.0 } else { 8.0 };
+                self.display_bounce = Spring::at(bounce_amt);
+            }
+        }
+        if !perf_mode && self.display_bounce.step(0.0, dt, 400.0, 20.0) {
+            ui.ctx().request_repaint();
+        }
+        self.animate_window_width(ui, screen.height(), dt);
+
+        let show_history = matches!(self.mode, Mode::Standard | Mode::Scientific)
+            && (self.history_open || self.settings.history_pinned);
+        let hist_frac = if perf_mode {
+            if show_history { 1.0 } else { 0.0 }
+        } else {
+            let hist_target = if show_history { 1.0 } else { 0.0 };
+            if self.history_spring.step(hist_target, dt, 340.0, 22.0) {
+                ui.ctx().request_repaint();
+            }
+            self.history_spring.value.clamp(0.0, 1.06)
+        };
+
+        let drawer_frac = if perf_mode {
+            if self.drawer_open { 1.0 } else { 0.0 }
+        } else {
+            let drawer_target = if self.drawer_open { 1.0 } else { 0.0 };
+            if self.drawer_spring.step(drawer_target, dt, 380.0, 26.0) {
+                ui.ctx().request_repaint();
+            }
+            self.drawer_spring.value.clamp(0.0, 1.0)
+        };
+
+        let before = self.settings;
+        let arranging = self.arrange_mode || ui.input(|i| i.modifiers.alt);
+        let landscape = screen.width() > screen.height();
+        let is_tablet = screen.width() >= 768.0 && screen.height() >= 600.0;
+
+        let margin = if cfg!(target_os = "android") {
+            if landscape {
+                egui::Margin { left: 24, right: 24, top: 22, bottom: 16 }
+            } else {
+                egui::Margin { left: 12, right: 12, top: 46, bottom: 26 }
+            }
+        } else {
+            egui::Margin::same(12)
+        };
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(p.canvas).inner_margin(margin))
+            .show(ui, |ui| {
+                let avail = ui.available_rect_before_wrap();
+
+                // Tablet landscape split-studio
+                if is_tablet && landscape && !self.show_settings {
+                    let rail_w = (avail.width() * 0.32).clamp(240.0, 320.0);
+                    let gap = 12.0;
+                    let main_w = avail.width() - rail_w - gap;
+
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui(Vec2::new(rail_w, avail.height()), |ui| {
+                            show_tablet_rail(
+                                ui,
+                                &mut self.calc,
+                                &mut self.mode,
+                                &mut self.show_settings,
+                                &mut self.pending_trim,
+                                &p,
+                            );
+                        });
+
+                        ui.add_space(gap);
+
+                        ui.allocate_ui(Vec2::new(main_w, avail.height()), |ui| {
+                            self.show_header(ui, &p);
+                            ui.add_space(8.0);
+
+                            if self.mode == Mode::Date {
+                                egui::ScrollArea::vertical()
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        if let Some(t) =
+                                            self.date_calc.show(ui, perf_mode, dt, &p)
+                                        {
+                                            ui.ctx().copy_text(t);
+                                        }
+                                    });
+                            } else if self.mode == Mode::Convert {
+                                egui::ScrollArea::vertical()
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        if let Some(t) =
+                                            self.converter.show(ui, perf_mode, dt, &p)
+                                        {
+                                            ui.ctx().copy_text(t);
+                                        }
+                                    });
+                            } else {
+                                let disp_h = (ui.available_height() * 0.28).clamp(88.0, 150.0);
+                                show_display(
+                                    &mut self.calc,
+                                    &mut self.settings,
+                                    self.mode == Mode::Scientific,
+                                    disp_h,
+                                    self.display_bounce.value,
+                                    &mut self.copied_timer,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                                ui.add_space(6.0);
+                                show_keypad(
+                                    &mut self.calc,
+                                    self.mode == Mode::Scientific,
+                                    &mut self.anims,
+                                    &mut self.settings.key_order,
+                                    &mut self.drag,
+                                    arranging,
+                                    dt,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                            }
+                        });
+                    });
+                } else {
+                    let max_box_w = if landscape {
+                        if self.mode == Mode::Scientific { 980.0 } else { 680.0 }
+                    } else if self.mode == Mode::Scientific && !self.show_settings {
+                        840.0
+                    } else {
+                        540.0
+                    };
+
+                    let content_w = avail.width().min(max_box_w);
+                    let pad_x = ((avail.width() - content_w) * 0.5).max(0.0);
+                    let content_rect = Rect::from_min_size(
+                        Pos2::new(avail.left() + pad_x, avail.top()),
+                        Vec2::new(content_w, avail.height()),
+                    );
+
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+                        self.show_header(ui, &p);
+                        ui.add_space(8.0);
+
+                        if self.show_settings {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| self.settings_page(ui, &p));
+                        } else if self.mode == Mode::Date {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    if let Some(txt) =
+                                        self.date_calc.show(ui, perf_mode, dt, &p)
+                                    {
+                                        ui.ctx().copy_text(txt);
+                                    }
+                                });
+                        } else if self.mode == Mode::Convert {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    if let Some(txt) =
+                                        self.converter.show(ui, perf_mode, dt, &p)
+                                    {
+                                        ui.ctx().copy_text(txt);
+                                    }
+                                });
+                        } else {
+                            if self.arrange_mode {
+                                card(ui, p.accent, &p, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new("Drag any button to swap")
+                                                    .size(12.0)
+                                                    .color(p.text),
+                                            )
+                                            .selectable(false),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                let bh = if cfg!(target_os = "android") {
+                                                    28.0
+                                                } else {
+                                                    24.0
+                                                };
+                                                if small_btn(
+                                                    ui,
+                                                    Vec2::new(50.0, bh),
+                                                    "Done",
+                                                    true,
+                                                    egui::Id::unique("adone"),
+                                                    &p,
+                                                ) {
+                                                    self.arrange_mode = false;
+                                                    self.drag = None;
+                                                }
+                                                if small_btn(
+                                                    ui,
+                                                    Vec2::new(52.0, bh),
+                                                    "Reset",
+                                                    false,
+                                                    egui::Id::unique("arst"),
+                                                    &p,
+                                                ) {
+                                                    self.settings.key_order = default_key_order();
+                                                    for a in &mut self.anims {
+                                                        a.scale = Spring::at(0.88);
+                                                    }
+                                                }
+                                            },
+                                        );
+                                    });
+                                });
+                                ui.add_space(6.0);
+                            }
+
+                            let disp_h = (ui.available_height()
+                                * (if landscape { 0.28 } else { 0.21 }))
+                            .clamp(84.0, 172.0);
+                            show_display(
+                                &mut self.calc,
+                                &mut self.settings,
+                                self.mode == Mode::Scientific,
+                                disp_h,
+                                self.display_bounce.value,
+                                &mut self.copied_timer,
+                                perf_mode,
+                                ui,
+                                &p,
+                            );
+                            ui.add_space(6.0);
+
+                            if hist_frac > 0.02 {
+                                show_history_panel(
+                                    &mut self.calc,
+                                    &mut self.settings,
+                                    &mut self.history_open,
+                                    hist_frac,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                                ui.add_space(6.0 * hist_frac.min(1.0));
+                            }
+
+                            show_keypad(
+                                &mut self.calc,
+                                self.mode == Mode::Scientific,
+                                &mut self.anims,
+                                &mut self.settings.key_order,
+                                &mut self.drag,
+                                arranging,
+                                dt,
+                                perf_mode,
+                                ui,
+                                &p,
+                            );
+                        }
+                    });
+                }
+            });
+
+        // Sliding Command Navigation Drawer overlay
+        if drawer_frac > 0.02 {
+            let mode_before = self.mode;
+            show_navigation_drawer(
+                ui,
+                &mut self.mode,
+                &mut self.drawer_open,
+                &mut self.show_settings,
+                &mut self.pending_trim,
+                drawer_frac,
+                &p,
+            );
+            if self.mode != mode_before {
+                let chosen = self.mode;
+                self.mode = mode_before;
+                self.switch_mode(chosen, screen.width());
+            }
+        }
+
+        if self.settings != before {
+            save_settings(&self.settings);
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+pub fn run_desktop() -> eframe::Result {
+    let icon = Arc::new(make_app_icon(system_accent().unwrap_or(DEFAULT_ACCENT)));
+    let options = eframe::NativeOptions {
+        depth_buffer: 0,
+        stencil_buffer: 0,
+        multisampling: 0,
+        dithering: false,
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([STANDARD_WIDTH, WINDOW_HEIGHT])
+            .with_min_inner_size([MIN_WIDTH, 496.0])
+            .with_icon(icon)
+            .with_transparent(true),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Calculator (Redesigned)",
+        options,
+        Box::new(|cc| {
+            setup_context(&cc.egui_ctx);
+            Ok(Box::new(CalculatorApp::default()))
+        }),
+    )
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    android_logger::init_once(
+        android_logger::Config::default().with_max_level(log::LevelFilter::Info),
+    );
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("CRASH: {info}");
+    }));
+    let _ = ANDROID_APP.set(app.clone());
+    let _ = set_soft_keyboard_hook(|show| {
+        if let Some(app) = ANDROID_APP.get() {
+            if show {
+                app.show_soft_input(true);
+            } else {
+                app.hide_soft_input(true);
+            }
+        }
+    });
+    refresh_android_accent();
+    if let Some(dir) = app.internal_data_path() {
+        std::env::set_var("XDG_CONFIG_HOME", dir);
+    }
+    let options = eframe::NativeOptions {
+        android_app: Some(app),
+        ..Default::default()
+    };
+    let _ = eframe::run_native(
+        "Calculator (Redesigned)",
+        options,
+        Box::new(|cc| {
+            setup_context(&cc.egui_ctx);
+            Ok(Box::new(CalculatorApp::default()))
+        }),
+    );
+}
