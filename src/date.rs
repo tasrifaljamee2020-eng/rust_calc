@@ -377,7 +377,7 @@ impl DateCalculator {
                             *self.date_mut(self.active_date) = d;
                         }
                     }
-                    egui::Event::Text(t) | egui::Event::Ime(egui::Ime::Commit(t)) if !mod_held => {
+                    egui::Event::Text(t) if !mod_held => {
                         for ch in t.chars() {
                             match ch {
                                 '0'..='9' if self.add_mode => {
@@ -698,10 +698,8 @@ impl DateCalculator {
                             ui.spacing_mut().item_spacing.x = gap;
                             for col in 0..7 {
                                 let idx = week * 7 + col;
-                                let (r, _) = ui.allocate_exact_size(
-                                    Vec2::new(cell_w, cell_h),
-                                    egui::Sense::hover(),
-                                );
+                                let (r, _) = ui
+                            .allocate_exact_size(Vec2::new(cell_w, cell_h), egui::Sense::hover());
                                 if idx >= first && idx - first < total {
                                     let day = idx - first + 1;
                                     let d = SimpleDate::new(self.view_year, self.view_month, day);
