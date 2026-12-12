@@ -201,7 +201,7 @@ impl UnitConverter {
                             }
                         }
                     }
-                    egui::Event::Text(t) | egui::Event::Ime(egui::Ime::Commit(t)) if !mod_held => {
+                    egui::Event::Text(t) if !mod_held => {
                         for ch in t.chars() {
                             self.press_char(ch);
                         }
