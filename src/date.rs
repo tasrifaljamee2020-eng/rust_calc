@@ -1,5 +1,7 @@
-use crate::theme::{card, segmented_bar, small_btn, Palette};
-use eframe::egui::{self, Align, Align2, CornerRadius, FontId, RichText, Stroke, StrokeKind, Vec2};
+use crate::theme::{card, request_soft_keyboard, segmented_bar, small_btn, Palette, Spring};
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, FontId, RichText, Stroke, StrokeKind, Vec2,
+};
 
 const MONTHS_SHORT: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -293,6 +295,8 @@ pub struct DateCalculator {
     months: i32,
     days: i32,
     open_cal: Option<Target>,
+    last_cal: Target,
+    cal_spring: Spring,
     view_year: i32,
     view_month: u32,
     cache: DateCache,
@@ -320,6 +324,8 @@ impl Default for DateCalculator {
             months: 0,
             days: 0,
             open_cal: None,
+            last_cal: Target::From,
+            cal_spring: Spring::at(0.0),
             view_year: t.year,
             view_month: t.month,
             cache: DateCache::build(k),
@@ -371,7 +377,7 @@ impl DateCalculator {
                             *self.date_mut(self.active_date) = d;
                         }
                     }
-                    egui::Event::Text(t) if !mod_held => {
+                    egui::Event::Text(t) | egui::Event::Ime(egui::Ime::Commit(t)) if !mod_held => {
                         for ch in t.chars() {
                             match ch {
                                 '0'..='9' if self.add_mode => {
@@ -491,13 +497,13 @@ impl DateCalculator {
         let salt = if t == Target::From { "df" } else { "dt" };
         let btn_h = if cfg!(target_os = "android") { 32.0 } else { 26.0 };
         let mut next = None;
-        let border = if is_open || is_active {
+        let ring = if is_open || is_active {
             p.accent
         } else {
-            p.border
+            Color32::TRANSPARENT
         };
 
-        card(ui, border, p, |ui| {
+        card(ui, ring, p, |ui| {
             ui.horizontal(|ui| {
                 let left_resp = ui.vertical(|ui| {
                     ui.add(
@@ -534,6 +540,7 @@ impl DateCalculator {
                             self.open_cal = None;
                         } else {
                             self.open_cal = Some(t);
+                            self.last_cal = t;
                             self.view_year = date.year;
                             self.view_month = date.month;
                         }
@@ -584,124 +591,173 @@ impl DateCalculator {
         }
     }
 
-    fn show_calendar(&mut self, ui: &mut egui::Ui, t: Target, p: &Palette) {
+    fn show_calendar(&mut self, ui: &mut egui::Ui, t: Target, frac: f32, p: &Palette) {
         let (selected, today) = (*self.date_mut(t), SimpleDate::today());
         let cell_h = if cfg!(target_os = "android") { 30.0 } else { 22.0 };
         let nav_h = if cfg!(target_os = "android") { 28.0 } else { 24.0 };
+        let first = SimpleDate::new(self.view_year, self.view_month, 1).weekday();
+        let total = days_in_month(self.view_year, self.view_month);
+        let rows = (first + total).div_ceil(7).clamp(4, 6);
+        let full_h = 68.0 + nav_h + rows as f32 * (cell_h + 2.0);
 
-        card(ui, p.accent.gamma_multiply(0.75), p, |ui| {
-            ui.horizontal(|ui| {
-                let mut shift = 0;
-                if small_btn(ui, Vec2::new(28.0, nav_h), "«", false, egui::Id::unique("cy-"), p) {
-                    shift = -12;
-                }
-                if small_btn(ui, Vec2::new(26.0, nav_h), "‹", false, egui::Id::unique("cm-"), p) {
-                    shift = -1;
-                }
-                let title = format!(
-                    "{} {}",
-                    MONTHS_FULL[(self.view_month - 1) as usize],
-                    self.view_year
-                );
-                let w = (ui.available_width() - 68.0).max(80.0);
-                ui.allocate_ui_with_layout(
-                    Vec2::new(w, nav_h),
-                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(title).size(14.0).color(p.text))
-                                .selectable(false),
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), (full_h * frac).max(1.0)),
+            egui::Layout::top_down(Align::LEFT),
+            |ui| {
+                ui.set_clip_rect(ui.max_rect());
+                card(ui, p.accent, p, |ui| {
+                    ui.horizontal(|ui| {
+                        let mut shift = 0;
+                        if small_btn(
+                            ui,
+                            Vec2::new(28.0, nav_h),
+                            "«",
+                            false,
+                            egui::Id::unique("cy-"),
+                            p,
+                        ) {
+                            shift = -12;
+                        }
+                        if small_btn(
+                            ui,
+                            Vec2::new(26.0, nav_h),
+                            "‹",
+                            false,
+                            egui::Id::unique("cm-"),
+                            p,
+                        ) {
+                            shift = -1;
+                        }
+                        let title = format!(
+                            "{} {}",
+                            MONTHS_FULL[(self.view_month - 1) as usize],
+                            self.view_year
                         );
-                    },
-                );
-                if small_btn(ui, Vec2::new(26.0, nav_h), "›", false, egui::Id::unique("cm+"), p) {
-                    shift = 1;
-                }
-                if small_btn(ui, Vec2::new(28.0, nav_h), "»", false, egui::Id::unique("cy+"), p) {
-                    shift = 12;
-                }
-                if shift != 0 {
-                    let d = SimpleDate::new(self.view_year, self.view_month, 1).add_months(shift);
-                    self.view_year = d.year;
-                    self.view_month = d.month;
-                }
-            });
-            ui.add_space(4.0);
-            let gap = 3.0;
-            let cell_w = ((ui.available_width() - gap * 6.0) / 7.0).floor();
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for wd in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] {
-                    let (r, _) =
-                        ui.allocate_exact_size(Vec2::new(cell_w, 16.0), egui::Sense::hover());
-                    ui.painter().text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        wd,
-                        FontId::proportional(12.0),
-                        p.text_muted,
-                    );
-                }
-            });
-            let first = SimpleDate::new(self.view_year, self.view_month, 1).weekday();
-            let total = days_in_month(self.view_year, self.view_month);
-            let mut picked = None;
-            for week in 0..6 {
-                if week * 7 >= first + total {
-                    break;
-                }
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    for col in 0..7 {
-                        let idx = week * 7 + col;
-                        let (r, _) = ui
-                            .allocate_exact_size(Vec2::new(cell_w, cell_h), egui::Sense::hover());
-                        if idx >= first && idx - first < total {
-                            let day = idx - first + 1;
-                            let d = SimpleDate::new(self.view_year, self.view_month, day);
-                            let resp =
-                                ui.interact(r, egui::Id::unique(("cd", day)), egui::Sense::click());
-                            if resp.hovered() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                            }
-                            let (sel, is_t) = (d == selected, d == today);
-                            if sel {
-                                ui.painter()
-                                    .rect_filled(r, CornerRadius::same(6), p.accent);
-                            } else if resp.hovered() {
-                                ui.painter()
-                                    .rect_filled(r, CornerRadius::same(6), p.function);
-                            }
-                            if is_t && !sel {
-                                ui.painter().rect_stroke(
-                                    r,
-                                    CornerRadius::same(6),
-                                    Stroke::new(1.2, p.accent),
-                                    StrokeKind::Inside,
+                        let w = (ui.available_width() - 68.0).max(80.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(w, nav_h),
+                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                            |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(title).size(14.0).color(p.text),
+                                    )
+                                    .selectable(false),
                                 );
-                            }
+                            },
+                        );
+                        if small_btn(
+                            ui,
+                            Vec2::new(26.0, nav_h),
+                            "›",
+                            false,
+                            egui::Id::unique("cm+"),
+                            p,
+                        ) {
+                            shift = 1;
+                        }
+                        if small_btn(
+                            ui,
+                            Vec2::new(28.0, nav_h),
+                            "»",
+                            false,
+                            egui::Id::unique("cy+"),
+                            p,
+                        ) {
+                            shift = 12;
+                        }
+                        if shift != 0 {
+                            let d = SimpleDate::new(self.view_year, self.view_month, 1)
+                                .add_months(shift);
+                            self.view_year = d.year;
+                            self.view_month = d.month;
+                        }
+                    });
+                    ui.add_space(4.0);
+                    let gap = 3.0;
+                    let cell_w = ((ui.available_width() - gap * 6.0) / 7.0).floor();
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        for wd in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] {
+                            let (r, _) = ui.allocate_exact_size(
+                                Vec2::new(cell_w, 16.0),
+                                egui::Sense::hover(),
+                            );
                             ui.painter().text(
                                 r.center(),
                                 Align2::CENTER_CENTER,
-                                day.to_string(),
+                                wd,
                                 FontId::proportional(12.0),
-                                if sel { p.on_accent } else { p.text },
+                                p.text_muted,
                             );
-                            if resp.clicked() {
-                                picked = Some(d);
-                            }
                         }
+                    });
+                    let mut picked = None;
+                    for week in 0..rows {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for col in 0..7 {
+                                let idx = week * 7 + col;
+                                let (r, _) = ui.allocate_exact_size(
+                                    Vec2::new(cell_w, cell_h),
+                                    egui::Sense::hover(),
+                                );
+                                if idx >= first && idx - first < total {
+                                    let day = idx - first + 1;
+                                    let d = SimpleDate::new(self.view_year, self.view_month, day);
+                                    let resp = ui.interact(
+                                        r,
+                                        egui::Id::unique(("cd", day)),
+                                        egui::Sense::click(),
+                                    );
+                                    if resp.hovered() {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    }
+                                    let (sel, is_t) = (d == selected, d == today);
+                                    let rad = CornerRadius::same((cell_h * 0.45).round() as u8);
+                                    if sel {
+                                        ui.painter().rect_filled(r, rad, p.accent);
+                                    } else if resp.hovered() {
+                                        ui.painter().rect_filled(r, rad, p.operator);
+                                    }
+                                    if is_t && !sel {
+                                        ui.painter().rect_stroke(
+                                            r,
+                                            rad,
+                                            Stroke::new(1.5, p.accent),
+                                            StrokeKind::Inside,
+                                        );
+                                    }
+                                    ui.painter().text(
+                                        r.center(),
+                                        Align2::CENTER_CENTER,
+                                        day.to_string(),
+                                        FontId::proportional(12.0),
+                                        if sel { p.on_accent } else { p.text },
+                                    );
+                                    if resp.clicked() {
+                                        picked = Some(d);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    if let Some(d) = picked {
+                        *self.date_mut(t) = d;
+                        self.open_cal = None;
                     }
                 });
-            }
-            if let Some(d) = picked {
-                *self.date_mut(t) = d;
-                self.open_cal = None;
-            }
-        });
+            },
+        );
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, p: &Palette) -> Option<String> {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        perf_mode: bool,
+        dt: f32,
+        p: &Palette,
+    ) -> Option<String> {
         let copy_kb = self.handle_keyboard(ui);
         self.sync_cache();
         let mut copy_out = None;
@@ -713,7 +769,18 @@ impl DateCalculator {
             });
         }
 
-        let half_w = ((ui.available_width() - 3.0) * 0.5).max(80.0);
+        let cal_target = if self.open_cal.is_some() { 1.0 } else { 0.0 };
+        let cal_frac = if perf_mode {
+            self.cal_spring.value = cal_target;
+            cal_target
+        } else {
+            if self.cal_spring.step(cal_target, dt, 340.0, 22.0) {
+                ui.ctx().request_repaint();
+            }
+            self.cal_spring.value.clamp(0.0, 1.05)
+        };
+
+        let half_w = ((ui.available_width() - 4.0) * 0.5).max(80.0);
         if let Some(i) = segmented_bar(
             ui,
             "dsub",
@@ -728,24 +795,25 @@ impl DateCalculator {
         }
         ui.add_space(8.0);
 
-        let act_h = if cfg!(target_os = "android") { 34.0 } else { 26.0 };
+        let act_h = if cfg!(target_os = "android") { 36.0 } else { 28.0 };
+        let show_cal_for = self.open_cal.unwrap_or(self.last_cal);
 
         if !self.add_mode {
             self.show_date_card(ui, "From", Target::From, p);
-            if self.open_cal == Some(Target::From) {
-                ui.add_space(6.0);
-                self.show_calendar(ui, Target::From, p);
+            if cal_frac > 0.02 && show_cal_for == Target::From {
+                ui.add_space(6.0 * cal_frac.min(1.0));
+                self.show_calendar(ui, Target::From, cal_frac, p);
             } else {
                 ui.add_space(6.0);
                 self.show_date_card(ui, "To", Target::To, p);
-                if self.open_cal == Some(Target::To) {
-                    ui.add_space(6.0);
-                    self.show_calendar(ui, Target::To, p);
+                if cal_frac > 0.02 && show_cal_for == Target::To {
+                    ui.add_space(6.0 * cal_frac.min(1.0));
+                    self.show_calendar(ui, Target::To, cal_frac, p);
                 }
             }
             ui.add_space(10.0);
             let mut swap = false;
-            card(ui, p.border, p, |ui| {
+            card(ui, Color32::TRANSPARENT, p, |ui| {
                 ui.add(
                     egui::Label::new(RichText::new("Difference").size(12.0).color(p.text_muted))
                         .selectable(false),
@@ -754,7 +822,8 @@ impl DateCalculator {
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.cache.diff_headline)
-                            .size(20.0)
+                            .size(22.0)
+                            .strong()
                             .color(p.text),
                     )
                     .selectable(false),
@@ -763,7 +832,7 @@ impl DateCalculator {
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.cache.diff_subline)
-                            .size(12.0)
+                            .size(12.5)
                             .color(p.text_muted),
                     )
                     .selectable(false),
@@ -772,7 +841,7 @@ impl DateCalculator {
                 ui.horizontal(|ui| {
                     if small_btn(
                         ui,
-                        Vec2::new(72.0, act_h),
+                        Vec2::new(74.0, act_h),
                         "Swap",
                         false,
                         egui::Id::unique("dswap"),
@@ -782,7 +851,7 @@ impl DateCalculator {
                     }
                     if small_btn(
                         ui,
-                        Vec2::new(72.0, act_h),
+                        Vec2::new(74.0, act_h),
                         "Copy",
                         false,
                         egui::Id::unique("dcopy"),
@@ -797,9 +866,9 @@ impl DateCalculator {
             }
         } else {
             self.show_date_card(ui, "From", Target::From, p);
-            if self.open_cal == Some(Target::From) {
-                ui.add_space(6.0);
-                self.show_calendar(ui, Target::From, p);
+            if cal_frac > 0.02 && show_cal_for == Target::From {
+                ui.add_space(6.0 * cal_frac.min(1.0));
+                self.show_calendar(ui, Target::From, cal_frac, p);
             } else {
                 ui.add_space(8.0);
                 if let Some(i) = segmented_bar(
@@ -815,8 +884,8 @@ impl DateCalculator {
                 }
                 ui.add_space(8.0);
                 let col_w = ((ui.available_width() - 12.0) / 3.0).max(60.0);
-                let step_h = if cfg!(target_os = "android") { 30.0 } else { 24.0 };
-                let card_h = if cfg!(target_os = "android") { 96.0 } else { 84.0 };
+                let step_h = if cfg!(target_os = "android") { 32.0 } else { 24.0 };
+                let card_h = if cfg!(target_os = "android") { 100.0 } else { 88.0 };
                 let mut clicked_field = None;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -828,13 +897,13 @@ impl DateCalculator {
                     .into_iter()
                     .enumerate()
                     {
-                        let border = if self.active_field == idx {
+                        let ring = if self.active_field == idx {
                             p.accent
                         } else {
-                            p.border
+                            Color32::TRANSPARENT
                         };
                         ui.allocate_ui(Vec2::new(col_w, card_h), |ui| {
-                            card(ui, border, p, |ui| {
+                            card(ui, ring, p, |ui| {
                                 let resp = ui.vertical_centered(|ui| {
                                     ui.add(
                                         egui::Label::new(
@@ -894,7 +963,7 @@ impl DateCalculator {
             }
             ui.add_space(10.0);
             let mut reset = false;
-            card(ui, p.border, p, |ui| {
+            card(ui, Color32::TRANSPARENT, p, |ui| {
                 ui.add(
                     egui::Label::new(RichText::new("Date").size(12.0).color(p.text_muted))
                         .selectable(false),
@@ -904,6 +973,7 @@ impl DateCalculator {
                     egui::Label::new(
                         RichText::new(&self.cache.add_result)
                             .size(20.0)
+                            .strong()
                             .color(p.text),
                     )
                     .selectable(false),
@@ -912,7 +982,7 @@ impl DateCalculator {
                 ui.horizontal(|ui| {
                     if small_btn(
                         ui,
-                        Vec2::new(72.0, act_h),
+                        Vec2::new(74.0, act_h),
                         "Reset",
                         false,
                         egui::Id::unique("drst"),
@@ -922,13 +992,25 @@ impl DateCalculator {
                     }
                     if small_btn(
                         ui,
-                        Vec2::new(72.0, act_h),
+                        Vec2::new(74.0, act_h),
                         "Copy",
                         false,
                         egui::Id::unique("dcpy2"),
                         p,
                     ) {
                         copy_out = Some(self.cache.add_result.clone());
+                    }
+                    if cfg!(target_os = "android")
+                        && small_btn(
+                            ui,
+                            Vec2::new(56.0, act_h),
+                            "KB",
+                            false,
+                            egui::Id::unique("dkb"),
+                            p,
+                        )
+                    {
+                        request_soft_keyboard(true);
                     }
                 });
             });
@@ -951,7 +1033,13 @@ mod tests {
         let a = SimpleDate::new(2024, 2, 29);
         assert_eq!(SimpleDate::from_days(a.to_days()), a);
         assert_eq!(a.add_ymd(1, 0, 0, false), SimpleDate::new(2025, 2, 28));
-        assert_eq!(SimpleDate::new(2026, 1, 15).diff_ymd(SimpleDate::new(2027, 3, 20)), (1, 2, 5));
-        assert_eq!(SimpleDate::new(2026, 12, 7).weekdays_between(SimpleDate::new(2026, 12, 11)), 4);
+        assert_eq!(
+            SimpleDate::new(2026, 1, 15).diff_ymd(SimpleDate::new(2027, 3, 20)),
+            (1, 2, 5)
+        );
+        assert_eq!(
+            SimpleDate::new(2026, 12, 7).weekdays_between(SimpleDate::new(2026, 12, 11)),
+            4
+        );
     }
 }
