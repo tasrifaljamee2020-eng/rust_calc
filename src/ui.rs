@@ -897,7 +897,7 @@ fn paint_key(
 
     let min_dim = body.width().min(body.height());
     // Google Calculator style: single-cell operators/functions are TRUE CIRCLES (width == height == min_dim)
-    let is_single_circle = is_pill_role && spec.col_span == 1 && spec.row_span == 1;
+    let is_single_circle = is_pill_role && spec.action != Action::Equals;
 
     let draw_body = if is_single_circle {
         Rect::from_center_size(body.center(), Vec2::splat(min_dim))
