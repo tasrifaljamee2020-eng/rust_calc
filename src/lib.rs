@@ -77,7 +77,7 @@ impl Mode {
     }
 }
 
-struct CalculatorApp {
+pub struct CalculatorApp {
     calc: Calculator,
     date_calc: DateCalculator,
     converter: UnitConverter,
@@ -283,7 +283,7 @@ impl CalculatorApp {
         }
 
         ui.horizontal(|ui| {
-            let btn_sz = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
+            let btn_sz = if cfg!(target_os = "android") { 36.0 } else { 28.0 };
 
             let (mr, _) = ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
             if icon_button(
@@ -306,7 +306,7 @@ impl CalculatorApp {
                 Mode::Convert => "Unit Converter",
             };
             ui.add(
-                egui::Label::new(RichText::new(mode_title).size(16.0).strong().color(p.text))
+                egui::Label::new(RichText::new(mode_title).size(17.0).strong().color(p.text))
                     .selectable(false),
             );
 
@@ -327,6 +327,23 @@ impl CalculatorApp {
                         p,
                     ) {
                         self.settings.always_on_top = !self.settings.always_on_top;
+                    }
+                }
+
+                #[cfg(target_os = "android")]
+                {
+                    let (kbr, _) =
+                        ui.allocate_exact_size(Vec2::splat(btn_sz), egui::Sense::hover());
+                    if icon_button(
+                        ui,
+                        kbr,
+                        false,
+                        HeaderIcon::Keyboard,
+                        egui::Id::unique("top_kb"),
+                        "Keyboard",
+                        p,
+                    ) {
+                        request_soft_keyboard(true);
                     }
                 }
 
@@ -456,10 +473,10 @@ impl CalculatorApp {
 
         if self.settings.key_order != default_key_order() {
             section_title(ui, "Button layout", p);
-            let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
+            let h = if cfg!(target_os = "android") { 36.0 } else { 28.0 };
             if small_btn(
                 ui,
-                Vec2::new(156.0, h),
+                Vec2::new(160.0, h),
                 "Reset button positions",
                 false,
                 egui::Id::unique("rk"),
@@ -505,7 +522,8 @@ impl eframe::App for CalculatorApp {
             self.pending_trim = false;
         }
 
-        if cfg!(not(target_os = "android")) && self.top_applied != Some(self.settings.always_on_top)
+        if cfg!(not(target_os = "android"))
+            && self.top_applied != Some(self.settings.always_on_top)
         {
             let lvl = if self.settings.always_on_top {
                 egui::viewport::WindowLevel::AlwaysOnTop
@@ -602,6 +620,7 @@ impl eframe::App for CalculatorApp {
                 for slot in 0..limit {
                     if ALL_KEYS[self.settings.key_order[slot]].action == a {
                         self.anims[slot].scale = Spring::at(0.86);
+                        self.anims[slot].morph = Spring::at(1.0);
                     }
                 }
             }
@@ -649,156 +668,239 @@ impl eframe::App for CalculatorApp {
         let before = self.settings;
         let arranging = self.arrange_mode || ui.input(|i| i.modifiers.alt);
         let landscape = screen.width() > screen.height();
+        let is_tablet = screen.width() >= 640.0;
 
         let margin = if cfg!(target_os = "android") {
             if landscape {
                 egui::Margin { left: 24, right: 24, top: 22, bottom: 16 }
             } else {
-                egui::Margin { left: 12, right: 12, top: 44, bottom: 24 }
+                egui::Margin { left: 14, right: 14, top: 46, bottom: 24 }
             }
         } else {
             egui::Margin::same(12)
-        };
-
-        let max_box_w = if landscape {
-            if self.mode == Mode::Scientific { 980.0 } else { 680.0 }
-        } else if self.mode == Mode::Scientific && !self.show_settings {
-            840.0
-        } else {
-            540.0
         };
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.canvas).inner_margin(margin))
             .show(ui, |ui| {
                 let avail = ui.available_rect_before_wrap();
-                let content_w = avail.width().min(max_box_w);
-                let pad_x = ((avail.width() - content_w) * 0.5).max(0.0);
-                let content_rect = Rect::from_min_size(
-                    Pos2::new(avail.left() + pad_x, avail.top()),
-                    Vec2::new(content_w, avail.height()),
-                );
 
-                ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-                    self.show_header(ui, &p);
-                    ui.add_space(8.0);
+                // Tablet landscape split-studio: left sidebar rail + main workspace
+                if is_tablet && landscape && !self.show_settings {
+                    let rail_w = (avail.width() * 0.32).clamp(240.0, 320.0);
+                    let gap = 12.0;
+                    let main_w = avail.width() - rail_w - gap;
 
-                    if self.show_settings {
-                        egui::ScrollArea::vertical()
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| self.settings_page(ui, &p));
-                    } else if self.mode == Mode::Date {
-                        egui::ScrollArea::vertical()
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                if let Some(txt) = self.date_calc.show(ui, &p) {
-                                    ui.ctx().copy_text(txt);
-                                }
-                            });
-                    } else if self.mode == Mode::Convert {
-                        egui::ScrollArea::vertical()
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                if let Some(txt) = self.converter.show(ui, &p) {
-                                    ui.ctx().copy_text(txt);
-                                }
-                            });
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui(Vec2::new(rail_w, avail.height()), |ui| {
+                            show_tablet_rail(
+                                ui,
+                                &mut self.calc,
+                                &mut self.mode,
+                                &mut self.show_settings,
+                                &mut self.pending_trim,
+                                &p,
+                            );
+                        });
+
+                        ui.add_space(gap);
+
+                        ui.allocate_ui(Vec2::new(main_w, avail.height()), |ui| {
+                            self.show_header(ui, &p);
+                            ui.add_space(8.0);
+
+                            if self.mode == Mode::Date {
+                                egui::ScrollArea::vertical()
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        if let Some(t) =
+                                            self.date_calc.show(ui, perf_mode, dt, &p)
+                                        {
+                                            ui.ctx().copy_text(t);
+                                        }
+                                    });
+                            } else if self.mode == Mode::Convert {
+                                egui::ScrollArea::vertical()
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        if let Some(t) =
+                                            self.converter.show(ui, perf_mode, dt, &p)
+                                        {
+                                            ui.ctx().copy_text(t);
+                                        }
+                                    });
+                            } else {
+                                let disp_h = (ui.available_height() * 0.28).clamp(88.0, 150.0);
+                                show_display(
+                                    &mut self.calc,
+                                    &mut self.settings,
+                                    self.mode == Mode::Scientific,
+                                    disp_h,
+                                    self.display_bounce.value,
+                                    &mut self.copied_timer,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                                ui.add_space(6.0);
+                                show_keypad(
+                                    &mut self.calc,
+                                    self.mode == Mode::Scientific,
+                                    &mut self.anims,
+                                    &mut self.settings.key_order,
+                                    &mut self.drag,
+                                    arranging,
+                                    dt,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                            }
+                        });
+                    });
+                } else {
+                    // Universal centered container (phones, portrait tablets, desktop standard)
+                    let max_box_w = if landscape {
+                        if self.mode == Mode::Scientific { 980.0 } else { 680.0 }
+                    } else if self.mode == Mode::Scientific && !self.show_settings {
+                        840.0
                     } else {
-                        if self.arrange_mode {
-                            card(ui, p.accent, &p, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new("Drag any button to swap")
-                                                .size(12.0)
-                                                .color(p.text),
-                                        )
-                                        .selectable(false),
-                                    );
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(Align::Center),
-                                        |ui| {
-                                            let bh = if cfg!(target_os = "android") {
-                                                28.0
-                                            } else {
-                                                24.0
-                                            };
-                                            if small_btn(
-                                                ui,
-                                                Vec2::new(50.0, bh),
-                                                "Done",
-                                                true,
-                                                egui::Id::unique("adone"),
-                                                &p,
-                                            ) {
-                                                self.arrange_mode = false;
-                                                self.drag = None;
-                                            }
-                                            if small_btn(
-                                                ui,
-                                                Vec2::new(52.0, bh),
-                                                "Reset",
-                                                false,
-                                                egui::Id::unique("arst"),
-                                                &p,
-                                            ) {
-                                                self.settings.key_order = default_key_order();
-                                                for a in &mut self.anims {
-                                                    a.scale = Spring::at(0.88);
-                                                }
-                                            }
-                                        },
-                                    );
+                        540.0
+                    };
+
+                    let content_w = avail.width().min(max_box_w);
+                    let pad_x = ((avail.width() - content_w) * 0.5).max(0.0);
+                    let content_rect = Rect::from_min_size(
+                        Pos2::new(avail.left() + pad_x, avail.top()),
+                        Vec2::new(content_w, avail.height()),
+                    );
+
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+                        self.show_header(ui, &p);
+                        ui.add_space(8.0);
+
+                        if self.show_settings {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| self.settings_page(ui, &p));
+                        } else if self.mode == Mode::Date {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    if let Some(txt) =
+                                        self.date_calc.show(ui, perf_mode, dt, &p)
+                                    {
+                                        ui.ctx().copy_text(txt);
+                                    }
                                 });
-                            });
-                            ui.add_space(6.0);
-                        }
+                        } else if self.mode == Mode::Convert {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    if let Some(txt) =
+                                        self.converter.show(ui, perf_mode, dt, &p)
+                                    {
+                                        ui.ctx().copy_text(txt);
+                                    }
+                                });
+                        } else {
+                            if self.arrange_mode {
+                                card(ui, p.accent, &p, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new("Drag any button to swap")
+                                                    .size(12.0)
+                                                    .color(p.text),
+                                            )
+                                            .selectable(false),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                let bh = if cfg!(target_os = "android") {
+                                                    32.0
+                                                } else {
+                                                    24.0
+                                                };
+                                                if small_btn(
+                                                    ui,
+                                                    Vec2::new(56.0, bh),
+                                                    "Done",
+                                                    true,
+                                                    egui::Id::unique("adone"),
+                                                    &p,
+                                                ) {
+                                                    self.arrange_mode = false;
+                                                    self.drag = None;
+                                                }
+                                                if small_btn(
+                                                    ui,
+                                                    Vec2::new(56.0, bh),
+                                                    "Reset",
+                                                    false,
+                                                    egui::Id::unique("arst"),
+                                                    &p,
+                                                ) {
+                                                    self.settings.key_order = default_key_order();
+                                                    for a in &mut self.anims {
+                                                        a.scale = Spring::at(0.88);
+                                                    }
+                                                }
+                                            },
+                                        );
+                                    });
+                                });
+                                ui.add_space(6.0);
+                            }
 
-                        let disp_h = (ui.available_height()
-                            * (if landscape { 0.28 } else { 0.21 }))
-                        .clamp(84.0, 172.0);
-                        show_display(
-                            &mut self.calc,
-                            &mut self.settings,
-                            self.mode == Mode::Scientific,
-                            disp_h,
-                            self.display_bounce.value,
-                            &mut self.copied_timer,
-                            perf_mode,
-                            ui,
-                            &p,
-                        );
-                        ui.add_space(6.0);
-
-                        if hist_frac > 0.02 {
-                            show_history_panel(
+                            let disp_ratio = if landscape { 0.28 } else { 0.22 };
+                            let disp_h =
+                                (ui.available_height() * disp_ratio).clamp(88.0, 168.0);
+                            show_display(
                                 &mut self.calc,
                                 &mut self.settings,
-                                &mut self.history_open,
-                                hist_frac,
+                                self.mode == Mode::Scientific,
+                                disp_h,
+                                self.display_bounce.value,
+                                &mut self.copied_timer,
                                 perf_mode,
                                 ui,
                                 &p,
                             );
-                            ui.add_space(6.0 * hist_frac.min(1.0));
-                        }
+                            ui.add_space(6.0);
 
-                        show_keypad(
-                            &mut self.calc,
-                            self.mode == Mode::Scientific,
-                            &mut self.anims,
-                            &mut self.settings.key_order,
-                            &mut self.drag,
-                            arranging,
-                            dt,
-                            perf_mode,
-                            ui,
-                            &p,
-                        );
-                    }
-                });
+                            if hist_frac > 0.02 {
+                                show_history_panel(
+                                    &mut self.calc,
+                                    &mut self.settings,
+                                    &mut self.history_open,
+                                    hist_frac,
+                                    perf_mode,
+                                    ui,
+                                    &p,
+                                );
+                                ui.add_space(6.0 * hist_frac.min(1.0));
+                            }
+
+                            show_keypad(
+                                &mut self.calc,
+                                self.mode == Mode::Scientific,
+                                &mut self.anims,
+                                &mut self.settings.key_order,
+                                &mut self.drag,
+                                arranging,
+                                dt,
+                                perf_mode,
+                                ui,
+                                &p,
+                            );
+                        }
+                    });
+                }
             });
 
+        // Sliding Command Navigation Drawer
         if drawer_frac > 0.02 {
             let mode_before = self.mode;
             show_navigation_drawer(
@@ -858,6 +960,15 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
         log::error!("CRASH: {info}");
     }));
     let _ = ANDROID_APP.set(app.clone());
+    let _ = set_soft_keyboard_hook(|show| {
+        if let Some(app) = ANDROID_APP.get() {
+            if show {
+                app.show_soft_input(true);
+            } else {
+                app.hide_soft_input(true);
+            }
+        }
+    });
     refresh_android_accent();
     if let Some(dir) = app.internal_data_path() {
         std::env::set_var("XDG_CONFIG_HOME", dir);
