@@ -29,66 +29,6 @@ pub struct DragState {
     pub offset: Vec2,
 }
 
-/// Crisp vector icons drawn natively (zero emojis, zero broken glyphs).
-pub fn draw_nav_icon(painter: &egui::Painter, c: Pos2, kind: NavIcon, fg: Color32) {
-    let st = Stroke::new(1.5, fg);
-    match kind {
-        NavIcon::Standard => {
-            // 2x2 mini math operators (+, -, x, =)
-            painter.line_segment([c + Vec2::new(-5.5, -3.5), c + Vec2::new(-1.5, -3.5)], st);
-            painter.line_segment([c + Vec2::new(-3.5, -5.5), c + Vec2::new(-3.5, -1.5)], st);
-            painter.line_segment([c + Vec2::new(1.5, -3.5), c + Vec2::new(5.5, -3.5)], st);
-            painter.line_segment([c + Vec2::new(-5.0, 2.0), c + Vec2::new(-2.0, 5.0)], st);
-            painter.line_segment([c + Vec2::new(-2.0, 2.0), c + Vec2::new(-5.0, 5.0)], st);
-            painter.line_segment([c + Vec2::new(1.5, 2.4), c + Vec2::new(5.5, 2.4)], st);
-            painter.line_segment([c + Vec2::new(1.5, 4.8), c + Vec2::new(5.5, 4.8)], st);
-        }
-        NavIcon::Scientific => {
-            // Smooth sine wave curve
-            let pts = [
-                c + Vec2::new(-6.5, 1.5),
-                c + Vec2::new(-4.0, -4.8),
-                c + Vec2::new(-1.5, -4.8),
-                c + Vec2::new(0.0, 0.0),
-                c + Vec2::new(1.5, 4.8),
-                c + Vec2::new(4.0, 4.8),
-                c + Vec2::new(6.5, -1.5),
-            ];
-            for w in pts.windows(2) {
-                painter.line_segment([w[0], w[1]], Stroke::new(1.6, fg));
-            }
-        }
-        NavIcon::Date => {
-            let box_r = Rect::from_center_size(c + Vec2::new(0.0, 0.8), Vec2::new(13.0, 11.5));
-            painter.rect_stroke(box_r, CornerRadius::same(2), st, StrokeKind::Inside);
-            painter.line_segment([c + Vec2::new(-5.5, -1.5), c + Vec2::new(5.5, -1.5)], st);
-            painter.line_segment([c + Vec2::new(-3.2, -6.5), c + Vec2::new(-3.2, -4.2)], st);
-            painter.line_segment([c + Vec2::new(3.2, -6.5), c + Vec2::new(3.2, -4.2)], st);
-            for dx in [-2.5_f32, 2.5] {
-                for dy in [1.5_f32, 4.0] {
-                    painter.circle_filled(c + Vec2::new(dx, dy), 1.0, fg);
-                }
-            }
-        }
-        NavIcon::Convert => {
-            // Bidirectional swap arrows
-            painter.line_segment([c + Vec2::new(-5.5, -2.8), c + Vec2::new(5.5, -2.8)], st);
-            painter.line_segment([c + Vec2::new(2.8, -5.2), c + Vec2::new(5.5, -2.8)], st);
-            painter.line_segment([c + Vec2::new(2.8, -0.4), c + Vec2::new(5.5, -2.8)], st);
-            painter.line_segment([c + Vec2::new(-5.5, 2.8), c + Vec2::new(5.5, 2.8)], st);
-            painter.line_segment([c + Vec2::new(-2.8, 0.4), c + Vec2::new(-5.5, 2.8)], st);
-            painter.line_segment([c + Vec2::new(-2.8, 5.2), c + Vec2::new(-5.5, 2.8)], st);
-        }
-        NavIcon::Settings => {
-            // Two horizontal slider tracks with knobs
-            painter.line_segment([c + Vec2::new(-6.0, -3.0), c + Vec2::new(6.0, -3.0)], st);
-            painter.circle_filled(c + Vec2::new(-2.2, -3.0), 2.3, fg);
-            painter.line_segment([c + Vec2::new(-6.0, 3.0), c + Vec2::new(6.0, 3.0)], st);
-            painter.circle_filled(c + Vec2::new(2.2, 3.0), 2.3, fg);
-        }
-    }
-}
-
 pub fn icon_button(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -107,19 +47,19 @@ pub fn icon_button(
     }
 
     let painter = ui.painter();
-    let rad = CornerRadius::same((rect.height() * 0.5).round().min(255.0) as u8);
     if active || resp.hovered() {
-        let fill = if active { p.accent } else { p.operator };
-        painter.rect_filled(rect, rad, fill);
+        let fill = if active { p.accent } else { p.function };
+        let border = if active { p.accent } else { p.border };
+        painter.rect(
+            rect,
+            CornerRadius::same(CORNER_RADIUS),
+            fill,
+            Stroke::new(1.0, border),
+            StrokeKind::Inside,
+        );
     }
 
-    let fg = if active {
-        p.on_accent
-    } else if resp.hovered() {
-        p.on_operator
-    } else {
-        p.text
-    };
+    let fg = if active { p.on_accent } else { p.text };
     let c = rect.center();
     match kind {
         HeaderIcon::Arrange => {
@@ -132,7 +72,7 @@ pub fn icon_button(
         }
         HeaderIcon::Menu => {
             for dy in [-4.0_f32, 0.0, 4.0] {
-                let line = Rect::from_center_size(c + Vec2::new(0.0, dy), Vec2::new(13.0, 1.8));
+                let line = Rect::from_center_size(c + Vec2::new(0.0, dy), Vec2::new(12.0, 1.8));
                 painter.rect_filled(line, CornerRadius::same(1), fg);
             }
         }
@@ -141,8 +81,8 @@ pub fn icon_button(
             painter.line_segment([c + Vec2::new(0.0, -3.2), c], Stroke::new(1.5, fg));
             painter.line_segment([c, c + Vec2::new(2.5, 1.4)], Stroke::new(1.5, fg));
             if has_items && !active {
-                let dot = Pos2::new(rect.right() - 5.0, rect.top() + 5.0);
-                painter.circle_filled(dot, 2.5, p.accent);
+                let dot = Pos2::new(rect.right() - 4.5, rect.top() + 4.5);
+                painter.circle_filled(dot, 2.2, p.accent);
             }
         }
         HeaderIcon::Pin => {
@@ -192,40 +132,40 @@ pub fn show_navigation_drawer(
     p: &Palette,
 ) {
     let screen = ui.max_rect();
+    let drawer_w = (screen.width() * 0.72).clamp(240.0, 300.0);
     let t = frac.clamp(0.0, 1.0);
-    let drawer_w = (screen.width() * 0.72).clamp(248.0, 304.0);
 
     let scrim_resp = ui.interact(screen, egui::Id::unique("nav_scrim"), egui::Sense::click());
     ui.painter().rect_filled(
         screen,
         CornerRadius::ZERO,
-        Color32::from_black_alpha((128.0 * t).round() as u8),
+        Color32::from_black_alpha((130.0 * t).round() as u8),
     );
     if scrim_resp.clicked() {
         *drawer_open = false;
     }
 
-    let pad_y = if cfg!(target_os = "android") { 28.0 } else { 10.0 };
-    let x_start = (screen.min.x + 10.0) - (drawer_w + 14.0) * (1.0 - t);
+    let x_start = screen.min.x - drawer_w * (1.0 - t);
     let drawer_rect = Rect::from_min_max(
-        Pos2::new(x_start, screen.min.y + pad_y),
-        Pos2::new(x_start + drawer_w, screen.max.y - 12.0),
+        Pos2::new(x_start, screen.min.y),
+        Pos2::new(x_start + drawer_w, screen.max.y),
     );
+    let top_pad = if cfg!(target_os = "android") { 44.0 } else { 20.0 };
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(drawer_rect), |ui| {
         ui.set_clip_rect(screen);
         let painter = ui.painter();
-        painter.rect_filled(
-            drawer_rect.translate(Vec2::new(4.0, 6.0)),
-            CornerRadius::same(22),
-            p.shadow,
+        painter.rect_filled(drawer_rect, CornerRadius::ZERO, p.card);
+        painter.rect_stroke(
+            drawer_rect,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, p.border),
+            StrokeKind::Inside,
         );
-        painter.rect_filled(drawer_rect, CornerRadius::same(22), p.card);
-        bevel(painter, drawer_rect, 22, p);
 
-        ui.add_space(18.0);
+        ui.add_space(top_pad);
         ui.horizontal(|ui| {
-            ui.add_space(18.0);
+            ui.add_space(16.0);
             ui.add(
                 egui::Label::new(
                     RichText::new("Calculator")
@@ -237,9 +177,17 @@ pub fn show_navigation_drawer(
             );
         });
         ui.add_space(12.0);
+        ui.painter().line_segment(
+            [
+                Pos2::new(drawer_rect.left() + 16.0, ui.cursor().top()),
+                Pos2::new(drawer_rect.right() - 16.0, ui.cursor().top()),
+            ],
+            Stroke::new(1.0, p.border),
+        );
+        ui.add_space(8.0);
 
         let mut nav_item = |ui: &mut egui::Ui,
-                            icon: NavIcon,
+                            badge: &str,
                             title: &str,
                             mode: Option<crate::Mode>,
                             is_settings: bool| {
@@ -249,7 +197,7 @@ pub fn show_navigation_drawer(
                 !*show_settings && mode == Some(*current_mode)
             };
             let (r, _) = ui.allocate_exact_size(
-                Vec2::new(drawer_rect.width() - 24.0, 46.0),
+                Vec2::new(drawer_rect.width() - 24.0, 44.0),
                 egui::Sense::hover(),
             );
             let resp = ui.interact(r, egui::Id::unique(("nav", title)), egui::Sense::click());
@@ -257,26 +205,42 @@ pub fn show_navigation_drawer(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let painter = ui.painter();
-            let pill = CornerRadius::same(23);
             if active {
-                painter.rect_filled(r, pill, p.operator);
+                painter.rect_filled(r, CornerRadius::same(8), p.accent.gamma_multiply(0.25));
+                painter.rect_filled(
+                    Rect::from_min_size(r.min, Vec2::new(3.5, r.height())),
+                    CornerRadius::same(2),
+                    p.accent,
+                );
             } else if resp.hovered() {
-                painter.rect_filled(r, pill, p.number.gamma_multiply(0.7));
+                painter.rect_filled(r, CornerRadius::same(8), p.function);
             }
-            let fg = if active {
-                p.on_operator
-            } else if resp.hovered() {
-                p.text
-            } else {
-                p.text_muted
-            };
-            draw_nav_icon(painter, Pos2::new(r.left() + 24.0, r.center().y), icon, fg);
+
+            let badge_rect = Rect::from_min_size(
+                Pos2::new(r.left() + 14.0, r.center().y - 10.0),
+                Vec2::new(30.0, 20.0),
+            );
+            painter.rect(
+                badge_rect,
+                CornerRadius::same(4),
+                if active { p.accent } else { p.card_alt },
+                Stroke::new(1.0, p.border),
+                StrokeKind::Inside,
+            );
             painter.text(
-                Pos2::new(r.left() + 50.0, r.center().y),
+                badge_rect.center(),
+                Align2::CENTER_CENTER,
+                badge,
+                FontId::proportional(11.0),
+                if active { p.on_accent } else { p.text_muted },
+            );
+
+            painter.text(
+                Pos2::new(r.left() + 56.0, r.center().y),
                 Align2::LEFT_CENTER,
                 title,
-                FontId::proportional(14.5),
-                fg,
+                FontId::proportional(14.0),
+                if active { p.text } else { p.text_muted },
             );
             if resp.clicked() {
                 if is_settings {
@@ -297,66 +261,42 @@ pub fn show_navigation_drawer(
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
+                        ui.add_space(4.0);
                         ui.add(
                             egui::Label::new(
-                                RichText::new("CALCULATORS").size(11.0).color(p.text_muted),
+                                RichText::new("MODES").size(11.0).color(p.text_muted),
                             )
                             .selectable(false),
                         );
                         ui.add_space(4.0);
-                        nav_item(
-                            ui,
-                            NavIcon::Standard,
-                            "Standard",
-                            Some(crate::Mode::Standard),
-                            false,
-                        );
-                        nav_item(
-                            ui,
-                            NavIcon::Scientific,
-                            "Scientific",
-                            Some(crate::Mode::Scientific),
-                            false,
-                        );
+                        nav_item(ui, "STD", "Standard", Some(crate::Mode::Standard), false);
+                        nav_item(ui, "SCI", "Scientific", Some(crate::Mode::Scientific), false);
                         ui.add_space(10.0);
                         ui.add(
                             egui::Label::new(
-                                RichText::new("CONVERTERS").size(11.0).color(p.text_muted),
+                                RichText::new("TOOLS").size(11.0).color(p.text_muted),
                             )
                             .selectable(false),
                         );
                         ui.add_space(4.0);
-                        nav_item(
-                            ui,
-                            NavIcon::Date,
-                            "Date Calculation",
-                            Some(crate::Mode::Date),
-                            false,
-                        );
-                        nav_item(
-                            ui,
-                            NavIcon::Convert,
-                            "Unit Converter",
-                            Some(crate::Mode::Convert),
-                            false,
-                        );
+                        nav_item(ui, "DAT", "Date Calculation", Some(crate::Mode::Date), false);
+                        nav_item(ui, "UNI", "Unit Converter", Some(crate::Mode::Convert), false);
                         ui.add_space(10.0);
                         ui.add(
                             egui::Label::new(
-                                RichText::new("SYSTEM").size(11.0).color(p.text_muted),
+                                RichText::new("SYS").size(11.0).color(p.text_muted),
                             )
                             .selectable(false),
                         );
                         ui.add_space(4.0);
-                        nav_item(ui, NavIcon::Settings, "Settings", None, true);
-                        ui.add_space(18.0);
+                        nav_item(ui, "SET", "Settings", None, true);
+                        ui.add_space(24.0);
                     });
                 });
             });
     });
 }
 
-/// Tablet & wide-screen side panel: permanent mode switcher + live history tape.
 pub fn show_tablet_rail(
     ui: &mut egui::Ui,
     calc: &mut Calculator,
@@ -371,33 +311,33 @@ pub fn show_tablet_rail(
             egui::Label::new(RichText::new("Workspace").size(12.0).color(p.text_muted))
                 .selectable(false),
         );
-        ui.add_space(6.0);
+        ui.add_space(8.0);
 
         let items = [
-            (NavIcon::Standard, "Standard", Some(crate::Mode::Standard), false),
-            (NavIcon::Scientific, "Scientific", Some(crate::Mode::Scientific), false),
-            (NavIcon::Date, "Date Math", Some(crate::Mode::Date), false),
-            (NavIcon::Convert, "Unit Converter", Some(crate::Mode::Convert), false),
-            (NavIcon::Settings, "Settings", None, true),
+            ("Standard", Some(crate::Mode::Standard), false),
+            ("Scientific", Some(crate::Mode::Scientific), false),
+            ("Date Math", Some(crate::Mode::Date), false),
+            ("Unit Converter", Some(crate::Mode::Convert), false),
+            ("Settings", None, true),
         ];
 
-        for (icon, label, mode, is_set) in items {
+        for (label, mode, is_set) in items {
             let active = if is_set {
                 *show_settings
             } else {
                 !*show_settings && mode == Some(*current_mode)
             };
             let (r, _) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), egui::Sense::hover());
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), egui::Sense::hover());
             let resp = ui.interact(r, egui::Id::unique(("rail", label)), egui::Sense::click());
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let painter = ui.painter();
             if active {
-                painter.rect_filled(r, CornerRadius::same(18), p.operator);
+                painter.rect_filled(r, CornerRadius::same(10), p.operator);
             } else if resp.hovered() {
-                painter.rect_filled(r, CornerRadius::same(18), p.number.gamma_multiply(0.7));
+                painter.rect_filled(r, CornerRadius::same(10), p.number.gamma_multiply(0.7));
             }
             let fg = if active {
                 p.on_operator
@@ -406,12 +346,11 @@ pub fn show_tablet_rail(
             } else {
                 p.text_muted
             };
-            draw_nav_icon(painter, Pos2::new(r.left() + 18.0, r.center().y), icon, fg);
             painter.text(
-                Pos2::new(r.left() + 38.0, r.center().y),
+                Pos2::new(r.left() + 12.0, r.center().y),
                 Align2::LEFT_CENTER,
                 label,
-                FontId::proportional(13.5),
+                FontId::proportional(14.0),
                 fg,
             );
             if resp.clicked() {
@@ -426,7 +365,7 @@ pub fn show_tablet_rail(
             ui.add_space(2.0);
         }
 
-        ui.add_space(10.0);
+        ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add(
                 egui::Label::new(RichText::new("Live Tape").size(12.0).color(p.text_muted))
@@ -463,7 +402,7 @@ pub fn show_tablet_rail(
             for idx in 0..calc.entries.len().min(MAX_HISTORY) {
                 let entry = &calc.entries[idx];
                 let (r, _) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 38.0),
+                    Vec2::new(ui.available_width(), 42.0),
                     egui::Sense::hover(),
                 );
                 let resp = ui.interact(r, egui::Id::unique(("rtape", idx)), egui::Sense::click());
@@ -515,80 +454,68 @@ pub fn show_display(
     let mut ans_clk = false;
     let mut undo_clk = false;
     let mut tape_recall = None;
-    let chip_h = if cfg!(target_os = "android") { 24.0 } else { 20.0 };
+    let chip_h = if cfg!(target_os = "android") { 26.0 } else { 20.0 };
 
     let resp = egui::Frame::new()
         .fill(p.card)
-        .corner_radius(CornerRadius::same(20))
+        .corner_radius(CornerRadius::same(16))
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(disp_h);
 
-            // Single borderless Material 3 floating pill toolbar
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let pill_chip =
-                    |ui: &mut egui::Ui, label: &str, w: f32, active: bool, id: &str| {
-                        let (r, _) =
-                            ui.allocate_exact_size(Vec2::new(w, chip_h), egui::Sense::hover());
-                        let res = ui.interact(r, egui::Id::unique(id), egui::Sense::click());
-                        if res.has_focus() {
-                            res.surrender_focus();
-                        }
-                        if res.hovered() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        let fill = if active {
-                            p.accent
-                        } else if res.hovered() {
-                            p.operator
-                        } else {
-                            p.card_alt
-                        };
-                        let text_col = if active {
-                            p.on_accent
-                        } else if res.hovered() {
-                            p.on_operator
-                        } else {
-                            p.text_muted
-                        };
-                        ui.painter().rect_filled(
-                            r,
-                            CornerRadius::same((chip_h * 0.5) as u8),
-                            fill,
-                        );
-                        ui.painter().text(
-                            r.center(),
-                            Align2::CENTER_CENTER,
-                            label,
-                            FontId::proportional(11.5),
-                            text_col,
-                        );
-                        res.clicked()
+                let chip = |ui: &mut egui::Ui, label: &str, w: f32, active: bool, id: &str| {
+                    let (r, _) =
+                        ui.allocate_exact_size(Vec2::new(w, chip_h), egui::Sense::hover());
+                    let res = ui.interact(r, egui::Id::unique(id), egui::Sense::click());
+                    if res.has_focus() {
+                        res.surrender_focus();
+                    }
+                    if res.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    let fill = if active {
+                        p.accent
+                    } else if res.hovered() {
+                        p.operator
+                    } else {
+                        p.card_alt
                     };
-
-                mode_clk = pill_chip(
-                    ui,
-                    if settings.expr_mode { "BEDMAS" } else { "Chain" },
-                    56.0,
-                    false,
-                    "chip_mode",
-                );
-                if scientific {
-                    angle_clk = pill_chip(
-                        ui,
-                        if calc.angle == AngleMode::Deg { "DEG" } else { "RAD" },
-                        38.0,
-                        false,
-                        "chip_ang",
+                    let text_col = if active {
+                        p.on_accent
+                    } else if res.hovered() {
+                        p.on_operator
+                    } else {
+                        p.text_muted
+                    };
+                    ui.painter().rect_filled(
+                        r,
+                        CornerRadius::same((chip_h * 0.5) as u8),
+                        fill,
                     );
+                    ui.painter().text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        label,
+                        FontId::proportional(11.5),
+                        text_col,
+                    );
+                    res.clicked()
+                };
+
+                let mode_lbl = if settings.expr_mode { "BEDMAS" } else { "Chain" };
+                mode_clk = chip(ui, mode_lbl, 56.0, false, "chip_mode");
+                if scientific {
+                    let ang_lbl = if calc.angle == AngleMode::Deg { "DEG" } else { "RAD" };
+                    angle_clk = chip(ui, ang_lbl, 38.0, false, "chip_ang");
                 }
                 if calc.last_answer.is_some() {
-                    ans_clk = pill_chip(ui, "ANS", 36.0, false, "chip_ans");
+                    ans_clk = chip(ui, "ANS", 36.0, false, "chip_ans");
                 }
                 if calc.can_undo() {
-                    undo_clk = pill_chip(ui, "Undo", 40.0, false, "chip_undo");
+                    undo_clk = chip(ui, "Undo", 40.0, false, "chip_undo");
                 }
                 if *copied_timer > 0.0 {
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -615,10 +542,11 @@ pub fn show_display(
             if calc.error.is_none() && !calc.entries.is_empty() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    for tape_idx in (0..calc.entries.len().min(2)).rev() {
+                    let show_count = calc.entries.len().min(2);
+                    for tape_idx in (0..show_count).rev() {
                         if let Some(entry) = calc.entries.get(tape_idx) {
                             let text = format!("{} {}", entry.expr, entry.result);
-                            let r = ui.add(
+                            let resp = ui.add(
                                 egui::Label::new(
                                     RichText::new(text)
                                         .size(11.0)
@@ -628,10 +556,10 @@ pub fn show_display(
                                 .sense(egui::Sense::click())
                                 .selectable(false),
                             );
-                            if r.hovered() {
+                            if resp.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
-                            if r.clicked() {
+                            if resp.clicked() {
                                 tape_recall = Some(tape_idx);
                             }
                         }
@@ -651,7 +579,7 @@ pub fn show_display(
                         .selectable(false),
                 );
                 let b_val = if perf_mode { 0.0 } else { bounce };
-                ui.add_space((2.0 + b_val).max(0.0));
+                ui.add_space((1.0 + b_val).max(0.0));
                 let max_num = (disp_h * 0.44).clamp(32.0, 56.0);
                 let chars = calc.display.chars().count().max(1) as f32;
                 let size = ((ui.available_width() / (chars * 0.56)).clamp(24.0, max_num) / 4.0)
@@ -682,7 +610,7 @@ pub fn show_display(
         });
 
     if !perf_mode {
-        bevel(ui.painter(), resp.response.rect, 20, p);
+        bevel(ui.painter(), resp.response.rect, 16, p);
     }
 
     if let Some(idx) = tape_recall {
@@ -867,7 +795,6 @@ fn paint_key(
     body: Rect,
     spec: &KeySpec,
     hover_t: f32,
-    morph_t: f32,
     pressed: bool,
     active: bool,
     target: bool,
@@ -879,65 +806,64 @@ fn paint_key(
 ) {
     let (base, text_color) = spec.kind.colors(p);
     let is_eq = matches!(spec.kind, KeyKind::Equals);
-    let is_pill_role = !matches!(spec.kind, KeyKind::Number) || is_eq;
     let hover_tint = if is_eq || !p.dark {
         Color32::BLACK
     } else {
         Color32::WHITE
     };
-    let mut fill = base.lerp_to_gamma(hover_tint, 0.09 * hover_t);
+    let mut fill = base.lerp_to_gamma(hover_tint, 0.085 * hover_t);
     if pressed {
-        let press_amt = if p.dark { 0.22 } else { 0.12 };
+        let press_amt = if p.dark { 0.22 } else { 0.11 };
         fill = fill.lerp_to_gamma(Color32::BLACK, press_amt);
     }
 
-    // Material 3 Expressive corner morphing:
-    // Circles/pills morph toward 12px squircle on press; squircle digits soften to 11px.
-    let min_dim = body.width().min(body.height());
-    let rest_r = if is_pill_role {
-        (min_dim * 0.5).clamp(14.0, 42.0)
+    let border = if floating || target || active {
+        p.accent
     } else {
-        (min_dim * 0.28).clamp(12.0, 20.0)
+        Color32::TRANSPARENT
     };
-    let active_r = if is_pill_role {
-        (min_dim * 0.24).clamp(10.0, 16.0)
-    } else {
-        (min_dim * 0.20).clamp(9.0, 14.0)
-    };
-    let r_f = rest_r + (active_r - rest_r) * morph_t.clamp(0.0, 1.0);
-    let rad = CornerRadius::same(r_f.round().clamp(4.0, 255.0) as u8);
+
+    let rad = CornerRadius::same(12);
 
     if floating && !perf_mode {
         painter.rect_filled(
-            body.translate(Vec2::new(0.0, 5.0)).expand(2.0),
-            CornerRadius::same(rad.nw.saturating_add(2)),
+            body.translate(Vec2::new(0.0, 4.0)).expand(2.0),
+            rad,
             p.shadow,
         );
     }
 
-    if !perf_mode && (active || target) {
-        let glow = if target { 0.40 } else { 0.28 };
-        painter.rect_filled(
-            body.expand(2.5),
-            CornerRadius::same(rad.nw.saturating_add(2)),
-            p.accent.gamma_multiply(glow),
-        );
+    if !perf_mode || active || target {
+        let glow = if target {
+            0.42
+        } else if active {
+            0.30
+        } else {
+            0.16 * hover_t
+        };
+        if glow > 0.01 {
+            painter.rect_filled(
+                body.expand(2.5),
+                rad,
+                p.accent.gamma_multiply(glow),
+            );
+        }
     }
 
-    if floating || target || active {
-        painter.rect(
-            body,
-            rad,
-            fill,
-            Stroke::new(1.5, p.accent),
-            StrokeKind::Inside,
-        );
+    let stroke_w = if floating || target || active {
+        1.5
     } else {
-        painter.rect_filled(body, rad, fill);
-    }
-
+        0.0
+    };
+    painter.rect(
+        body,
+        rad,
+        fill,
+        Stroke::new(stroke_w, border),
+        StrokeKind::Inside,
+    );
     if !pressed && !perf_mode {
-        bevel(painter, body, rad.nw, p);
+        bevel(painter, body, 12, p);
     }
 
     let fs = if spec.label.chars().count() > 1 {
@@ -968,7 +894,7 @@ pub fn show_keypad(
     p: &Palette,
 ) {
     let (area, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
-    let gap = if cfg!(target_os = "android") { 7.0 } else { 6.0 };
+    let gap = if cfg!(target_os = "android") { 6.0 } else { 5.0 };
     let stacked = scientific && area.width() < 500.0;
     let active_slots = if scientific { TOTAL_KEYS } else { STD_COUNT };
     let mut rects = [Rect::NOTHING; TOTAL_KEYS];
@@ -1038,7 +964,7 @@ pub fn show_keypad(
 
     let dim = cw.min(ch);
     let font_lg = ((dim * 0.36).clamp(16.0, 32.0) / 4.0).floor() * 4.0;
-    let font_sm = ((dim * 0.25).clamp(12.0, 20.0) / 4.0).floor() * 4.0;
+    let font_sm = ((dim * 0.26).clamp(12.0, 20.0) / 4.0).floor() * 4.0;
 
     let ptr = ui.input(|i| i.pointer.interact_pos());
     let hover_slot = drag.and_then(|d| {
@@ -1078,13 +1004,6 @@ pub fn show_keypad(
         }
 
         let hover_target = if hovered { 1.0 } else { 0.0 };
-        let morph_target = if pressed || active {
-            1.0
-        } else if hovered {
-            0.35
-        } else {
-            0.0
-        };
         let scale_target = if is_dst {
             0.94
         } else if pressed {
@@ -1097,13 +1016,9 @@ pub fn show_keypad(
 
         if perf_mode {
             anims[slot].hover = hover_target;
-            anims[slot].morph.value = morph_target;
             anims[slot].scale.value = scale_target;
         } else {
             if step_towards(&mut anims[slot].hover, hover_target, dt * 8.5) {
-                ui.ctx().request_repaint();
-            }
-            if anims[slot].morph.step(morph_target, dt, 480.0, 22.0) {
                 ui.ctx().request_repaint();
             }
             if anims[slot].scale.step(scale_target, dt, 560.0, 20.0) {
@@ -1116,7 +1031,7 @@ pub fn show_keypad(
                 rects[slot].shrink(2.0),
                 CornerRadius::same(CORNER_RADIUS),
                 p.card_alt,
-                Stroke::new(1.5, p.accent.gamma_multiply(0.65)),
+                Stroke::new(1.2, p.accent.gamma_multiply(0.6)),
                 StrokeKind::Inside,
             );
         } else if anims[slot].scale.value > 0.04 {
@@ -1127,7 +1042,6 @@ pub fn show_keypad(
                 body,
                 spec,
                 anims[slot].hover,
-                anims[slot].morph.value,
                 pressed,
                 active,
                 is_dst,
@@ -1142,7 +1056,6 @@ pub fn show_keypad(
         if !arranging && resp.clicked() {
             if !perf_mode {
                 anims[slot].scale.velocity += 2.0;
-                anims[slot].morph.velocity += 3.5;
             }
             clicked = Some(spec.action);
         }
@@ -1176,7 +1089,6 @@ pub fn show_keypad(
                     fr,
                     &ALL_KEYS[key_order[d.src_slot]],
                     1.0,
-                    0.8,
                     false,
                     false,
                     true,
