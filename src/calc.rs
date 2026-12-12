@@ -906,7 +906,7 @@ impl Calculator {
                 match ev {
                     egui::Event::Copy => copy_req = true,
                     egui::Event::Paste(t) => self.paste_text(t),
-                    egui::Event::Text(t) if !mod_held => {
+                    egui::Event::Text(t) | egui::Event::Ime(egui::Ime::Commit(t)) if !mod_held => {
                         for ch in t.chars() {
                             if let Some(a) = char_to_action(ch) {
                                 self.perform(a);
@@ -978,8 +978,8 @@ impl KeyKind {
     pub fn colors(self, p: &Palette) -> (Color32, Color32) {
         match self {
             Self::Number => (p.number, p.text),
-            Self::Function => (p.function, p.text),
-            Self::Operator => (p.operator, p.text),
+            Self::Function => (p.function, p.on_function),
+            Self::Operator => (p.operator, p.on_operator),
             Self::Equals => (p.accent, p.on_accent),
         }
     }
