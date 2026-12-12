@@ -906,7 +906,7 @@ impl Calculator {
                 match ev {
                     egui::Event::Copy => copy_req = true,
                     egui::Event::Paste(t) => self.paste_text(t),
-                    egui::Event::Text(t) | egui::Event::Ime(egui::Ime::Commit(t)) if !mod_held => {
+                    egui::Event::Text(t) if !mod_held => {
                         for ch in t.chars() {
                             if let Some(a) = char_to_action(ch) {
                                 self.perform(a);
