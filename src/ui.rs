@@ -49,7 +49,7 @@ pub fn icon_button(
     let painter = ui.painter();
     let rad = CornerRadius::same((rect.height() * 0.5).round().min(255.0) as u8);
     if active || resp.hovered() {
-        let fill = if active { p.accent } else { p.operator };
+        let fill = if active { p.accent } else { p.function };
         painter.rect_filled(rect, rad, fill);
     }
 
@@ -122,7 +122,6 @@ pub fn icon_button(
     resp.on_hover_text(tip).clicked()
 }
 
-/// Crisp vector icons drawn natively for the navigation drawer.
 pub fn draw_nav_icon(painter: &egui::Painter, c: Pos2, kind: NavIcon, fg: Color32) {
     let st = Stroke::new(1.6, fg);
     match kind {
@@ -263,12 +262,17 @@ pub fn show_navigation_drawer(
             let painter = ui.painter();
             let pill = CornerRadius::same(23);
             if active {
-                painter.rect_filled(r, pill, p.operator);
+                painter.rect_filled(r, pill, p.accent.gamma_multiply(0.25));
+                painter.rect_filled(
+                    Rect::from_min_size(r.min, Vec2::new(3.5, r.height())),
+                    CornerRadius::same(2),
+                    p.accent,
+                );
             } else if resp.hovered() {
-                painter.rect_filled(r, pill, p.number.gamma_multiply(0.7));
+                painter.rect_filled(r, pill, p.function);
             }
             let fg = if active {
-                p.on_operator
+                p.accent
             } else if resp.hovered() {
                 p.text
             } else {
@@ -281,7 +285,7 @@ pub fn show_navigation_drawer(
                 Align2::LEFT_CENTER,
                 title,
                 FontId::proportional(14.5),
-                fg,
+                if active { p.text } else { fg },
             );
             if resp.clicked() {
                 if is_settings {
@@ -891,52 +895,58 @@ fn paint_key(
         Color32::TRANSPARENT
     };
 
-    // Material 3 Expressive shape morphing
     let min_dim = body.width().min(body.height());
-    let rest_r = if is_pill_role {
-        (min_dim * 0.5).clamp(14.0, 42.0)
+    // Google Calculator style: single-cell operators/functions are TRUE CIRCLES (width == height == min_dim)
+    let is_single_circle = is_pill_role && spec.col_span == 1 && spec.row_span == 1;
+
+    let draw_body = if is_single_circle {
+        Rect::from_center_size(body.center(), Vec2::splat(min_dim))
     } else {
-        (min_dim * 0.28).clamp(12.0, 20.0)
+        body
     };
-    let active_r = if is_pill_role {
-        (min_dim * 0.24).clamp(10.0, 16.0)
+
+    let rad = if is_single_circle {
+        CornerRadius::same((min_dim * 0.5).round() as u8) // Perfect circle
     } else {
-        (min_dim * 0.20).clamp(9.0, 14.0)
+        let rest_r = (min_dim * 0.28).clamp(10.0, 18.0);
+        let active_r = (min_dim * 0.20).clamp(8.0, 13.0);
+        let r_f = rest_r + (active_r - rest_r) * morph_t.clamp(0.0, 1.0);
+        CornerRadius::same(r_f.round().clamp(4.0, 255.0) as u8)
     };
-    let r_f = rest_r + (active_r - rest_r) * morph_t.clamp(0.0, 1.0);
-    let rad = CornerRadius::same(r_f.round().clamp(4.0, 255.0) as u8);
 
     if floating && !perf_mode {
         painter.rect_filled(
-            body.translate(Vec2::new(0.0, 4.0)).expand(2.0),
+            draw_body.translate(Vec2::new(0.0, 4.0)).expand(2.0),
             rad,
             p.shadow,
         );
     }
 
-    if !perf_mode && (active || target) {
+    if !perf_mode || active || target {
         let glow = if target { 0.40 } else { 0.28 };
-        painter.rect_filled(
-            body.expand(2.5),
-            rad,
-            p.accent.gamma_multiply(glow),
-        );
+        if glow > 0.01 {
+            painter.rect_filled(
+                draw_body.expand(2.5),
+                rad,
+                p.accent.gamma_multiply(glow),
+            );
+        }
     }
 
     if floating || target || active {
         painter.rect(
-            body,
+            draw_body,
             rad,
             fill,
             Stroke::new(1.5, p.accent),
             StrokeKind::Inside,
         );
     } else {
-        painter.rect_filled(body, rad, fill);
+        painter.rect_filled(draw_body, rad, fill);
     }
 
     if !pressed && !perf_mode {
-        bevel(painter, body, rad.nw, p);
+        bevel(painter, draw_body, rad.nw, p);
     }
 
     let fs = if spec.label.chars().count() > 1 {
@@ -945,7 +955,7 @@ fn paint_key(
         font_lg
     };
     painter.text(
-        body.center(),
+        draw_body.center(),
         Align2::CENTER_CENTER,
         spec.label,
         FontId::proportional(fs),
