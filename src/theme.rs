@@ -3,8 +3,9 @@ use eframe::egui::{
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::OnceLock;
 
-pub const CORNER_RADIUS: u8 = 8;
+pub const CORNER_RADIUS: u8 = 12;
 pub const TOTAL_KEYS: usize = 34;
 pub const DEFAULT_ACCENT: Color32 = Color32::from_rgb(0x00, 0x78, 0xD4);
 pub const ACCENT_PRESETS: [Color32; 7] = [
@@ -47,74 +48,68 @@ impl DarkStyle {
         Self::Rosewood,
     ];
 
-    /// [base, card, card_alt, number, function, border, text, muted, tint]
-    const fn tokens(self) -> [Color32; 9] {
+    /// [canvas, basin(card), surface_high(number), card_alt, border, text, muted, tint]
+    const fn tokens(self) -> [Color32; 8] {
         let rgb = Color32::from_rgb;
         match self {
             Self::Standard => [
-                rgb(0x1E, 0x1F, 0x23),
-                rgb(0x27, 0x29, 0x2F),
-                rgb(0x17, 0x18, 0x1C),
-                rgb(0x2E, 0x30, 0x37),
-                rgb(0x38, 0x3B, 0x44),
-                rgb(0x47, 0x4B, 0x56),
+                rgb(0x14, 0x15, 0x19),
+                rgb(0x1E, 0x20, 0x26),
+                rgb(0x28, 0x2B, 0x33),
+                rgb(0x19, 0x1B, 0x20),
+                rgb(0x36, 0x3A, 0x45),
                 Color32::WHITE,
-                rgb(0xA8, 0xAE, 0xBC),
+                rgb(0xA4, 0xAA, 0xB8),
                 Color32::WHITE,
             ],
             Self::Black => [
                 Color32::BLACK,
-                rgb(0x0C, 0x0C, 0x0E),
-                rgb(0x06, 0x06, 0x08),
-                rgb(0x15, 0x16, 0x1A),
-                rgb(0x20, 0x22, 0x28),
-                rgb(0x31, 0x34, 0x3E),
+                rgb(0x0C, 0x0D, 0x10),
+                rgb(0x17, 0x18, 0x1D),
+                rgb(0x08, 0x09, 0x0B),
+                rgb(0x27, 0x29, 0x32),
                 Color32::WHITE,
-                rgb(0xA2, 0xA6, 0xB2),
+                rgb(0x9E, 0xA2, 0xAE),
                 Color32::WHITE,
             ],
             Self::Midnight => [
-                rgb(0x0B, 0x10, 0x22),
-                rgb(0x12, 0x1A, 0x36),
-                rgb(0x08, 0x0C, 0x1A),
-                rgb(0x1A, 0x25, 0x4B),
-                rgb(0x23, 0x33, 0x64),
-                rgb(0x3C, 0x56, 0x99),
+                rgb(0x0A, 0x0E, 0x1D),
+                rgb(0x12, 0x19, 0x31),
+                rgb(0x1B, 0x25, 0x46),
+                rgb(0x0D, 0x12, 0x25),
+                rgb(0x32, 0x46, 0x7A),
                 rgb(0xF2, 0xF6, 0xFF),
-                rgb(0x9E, 0xB2, 0xDE),
+                rgb(0x9B, 0xAF, 0xDC),
                 rgb(0xB8, 0xCC, 0xFF),
             ],
             Self::Mocha => [
-                rgb(0x1C, 0x15, 0x12),
-                rgb(0x27, 0x1D, 0x18),
-                rgb(0x14, 0x0F, 0x0D),
-                rgb(0x33, 0x26, 0x20),
-                rgb(0x42, 0x31, 0x29),
-                rgb(0x61, 0x48, 0x3C),
+                rgb(0x16, 0x11, 0x0F),
+                rgb(0x22, 0x1A, 0x16),
+                rgb(0x2E, 0x23, 0x1D),
+                rgb(0x1A, 0x14, 0x11),
+                rgb(0x4F, 0x3B, 0x31),
                 rgb(0xFD, 0xF4, 0xEC),
-                rgb(0xC9, 0xB4, 0xA6),
+                rgb(0xC8, 0xB3, 0xA4),
                 rgb(0xF5, 0xDC, 0xC8),
             ],
             Self::Emerald => [
-                rgb(0x0C, 0x1B, 0x18),
-                rgb(0x12, 0x27, 0x23),
-                rgb(0x08, 0x13, 0x11),
-                rgb(0x19, 0x35, 0x2F),
-                rgb(0x21, 0x46, 0x3E),
-                rgb(0x34, 0x6B, 0x5F),
+                rgb(0x09, 0x14, 0x12),
+                rgb(0x10, 0x22, 0x1F),
+                rgb(0x18, 0x31, 0x2C),
+                rgb(0x0C, 0x19, 0x17),
+                rgb(0x2B, 0x56, 0x4D),
                 rgb(0xEC, 0xFF, 0xF9),
-                rgb(0x9A, 0xC9, 0xBE),
+                rgb(0x96, 0xC6, 0xBB),
                 rgb(0xB8, 0xF2, 0xE3),
             ],
             Self::Rosewood => [
-                rgb(0x1B, 0x11, 0x1C),
-                rgb(0x26, 0x18, 0x28),
-                rgb(0x13, 0x0C, 0x14),
-                rgb(0x32, 0x20, 0x35),
-                rgb(0x42, 0x2A, 0x45),
-                rgb(0x63, 0x40, 0x68),
+                rgb(0x15, 0x0D, 0x16),
+                rgb(0x21, 0x15, 0x23),
+                rgb(0x2D, 0x1D, 0x30),
+                rgb(0x19, 0x10, 0x1B),
+                rgb(0x52, 0x34, 0x56),
                 rgb(0xFF, 0xF2, 0xFA),
-                rgb(0xCE, 0xAC, 0xD1),
+                rgb(0xCC, 0xAA, 0xCF),
                 rgb(0xF5, 0xCC, 0xFA),
             ],
         }
@@ -126,11 +121,11 @@ impl DarkStyle {
     }
     #[cfg_attr(not(windows), allow(dead_code))]
     pub const fn border(self) -> Color32 {
-        self.tokens()[5]
+        self.tokens()[4]
     }
     #[cfg_attr(not(windows), allow(dead_code))]
     pub const fn text(self) -> Color32 {
-        self.tokens()[6]
+        self.tokens()[5]
     }
 }
 
@@ -333,7 +328,7 @@ pub fn save_settings(s: &Settings) {
 }
 
 // ---------------------------------------------------------------------------
-// Fluent Palette & App Icon
+// Material 3 Expressive × Fluent 2.0 Palette & App Icon
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -353,6 +348,8 @@ pub struct Palette {
     pub number: Color32,
     pub function: Color32,
     pub operator: Color32,
+    pub on_function: Color32,
+    pub on_operator: Color32,
     pub border: Color32,
     pub highlight: Color32,
     pub shadow: Color32,
@@ -434,12 +431,25 @@ impl Palette {
             h,
             s,
             if dark {
-                l.clamp(0.60, 0.74)
+                l.clamp(0.62, 0.75)
             } else {
-                l.clamp(0.28, 0.45)
+                l.clamp(0.32, 0.48)
             },
         );
         let on_accent = readable_on(accent);
+
+        // Material 3 Expressive secondary (analogous tonal container) & tertiary (complementary hue).
+        let sec_color = hsl_to_color(
+            h,
+            (s * 0.55).clamp(0.18, 0.52),
+            if dark { 0.28 } else { 0.87 },
+        );
+        let tert_color = hsl_to_color(
+            (h + 0.14).rem_euclid(1.0),
+            (s * 0.45).clamp(0.15, 0.44),
+            if dark { 0.24 } else { 0.90 },
+        );
+
         let translucent = material != Material::Solid;
         let alpha: u8 = match material {
             Material::Solid => 255,
@@ -456,22 +466,30 @@ impl Palette {
         };
 
         if dark {
-            let [base, mut card, mut card_alt, mut number, mut function, mut border, mut text, mut text_muted, tint] =
+            let [base, mut card, mut number, mut card_alt, border, mut text, mut text_muted, tint] =
                 style.tokens();
-            if translucent {
-                number = overlay(tint, (0.065 * boost).min(0.18));
-                function = overlay(tint, (0.095 * boost).min(0.24));
-                border = overlay(tint, (0.145 * boost).min(0.28));
+            let (operator, function, on_operator, on_function) = if translucent {
+                number = overlay(tint, (0.070 * boost).min(0.19));
                 card = overlay(tint, (0.055 * boost).min(0.14));
-                card_alt = overlay(tint, (0.080 * boost).min(0.18));
+                card_alt = overlay(tint, (0.085 * boost).min(0.18));
                 text = Color32::WHITE;
-                text_muted = Color32::from_rgb(0xD8, 0xD8, 0xE0);
+                text_muted = Color32::from_rgb(0xDA, 0xDA, 0xE2);
+                (
+                    overlay(sec_color, 0.46),
+                    overlay(tert_color, 0.36),
+                    Color32::WHITE,
+                    Color32::WHITE,
+                )
             } else {
-                card = card.lerp_to_gamma(accent, 0.035);
-                number = number.lerp_to_gamma(accent, 0.025);
-                function = function.lerp_to_gamma(accent, 0.055);
-                border = border.lerp_to_gamma(accent, 0.085);
-            }
+                card = card.lerp_to_gamma(accent, 0.025);
+                number = number.lerp_to_gamma(accent, 0.020);
+                (
+                    sec_color.lerp_to_gamma(base, 0.12),
+                    tert_color.lerp_to_gamma(base, 0.20),
+                    hsl_to_color(h, (s * 0.40).min(0.45), 0.92),
+                    hsl_to_color((h + 0.14).rem_euclid(1.0), 0.38, 0.90),
+                )
+            };
             Self {
                 dark,
                 canvas: Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha),
@@ -479,10 +497,16 @@ impl Palette {
                 card_alt,
                 number,
                 function,
-                operator: function.lerp_to_gamma(accent, 0.22),
-                border,
-                highlight: overlay(tint, if translucent { 0.14 } else { 0.10 }),
-                shadow: overlay(Color32::BLACK, 0.38),
+                operator,
+                on_function,
+                on_operator,
+                border: if translucent {
+                    overlay(tint, (0.13 * boost).min(0.25))
+                } else {
+                    border.lerp_to_gamma(accent, 0.06)
+                },
+                highlight: overlay(tint, if translucent { 0.16 } else { 0.095 }),
+                shadow: overlay(Color32::BLACK, 0.34),
                 text,
                 text_muted,
                 error: Color32::from_rgb(0xFF, 0x99, 0xA4),
@@ -490,37 +514,46 @@ impl Palette {
                 on_accent,
             }
         } else {
-            let (number, function, border, card, card_alt, text_muted) = if translucent {
-                (
-                    overlay(Color32::WHITE, (0.76 * boost).min(0.95)),
-                    overlay(Color32::WHITE, (0.54 * boost).min(0.84)),
-                    overlay(Color32::BLACK, 0.12),
-                    overlay(Color32::WHITE, (0.72 * boost).min(0.92)),
-                    overlay(Color32::WHITE, (0.48 * boost).min(0.80)),
-                    Color32::from_rgb(0x34, 0x36, 0x3D),
-                )
-            } else {
-                (
-                    Color32::WHITE,
-                    Color32::from_rgb(0xE6, 0xEA, 0xF0).lerp_to_gamma(accent, 0.045),
-                    Color32::from_rgb(0xD2, 0xD7, 0xE0).lerp_to_gamma(accent, 0.075),
-                    Color32::WHITE,
-                    Color32::from_rgb(0xEA, 0xED, 0xF3).lerp_to_gamma(accent, 0.035),
-                    Color32::from_rgb(0x5A, 0x5E, 0x68),
-                )
-            };
+            let (number, card, card_alt, border, text_muted, operator, function, on_op, on_fn) =
+                if translucent {
+                    (
+                        overlay(Color32::WHITE, (0.78 * boost).min(0.95)),
+                        overlay(Color32::WHITE, (0.72 * boost).min(0.92)),
+                        overlay(Color32::WHITE, (0.50 * boost).min(0.82)),
+                        overlay(Color32::BLACK, 0.10),
+                        Color32::from_rgb(0x34, 0x36, 0x3D),
+                        overlay(sec_color, 0.78),
+                        overlay(tert_color, 0.65),
+                        Color32::from_rgb(0x16, 0x18, 0x1D),
+                        Color32::from_rgb(0x16, 0x18, 0x1D),
+                    )
+                } else {
+                    (
+                        Color32::WHITE,
+                        Color32::from_rgb(0xFC, 0xFC, 0xFE),
+                        Color32::from_rgb(0xE8, 0xEC, 0xF2),
+                        Color32::from_rgb(0xD6, 0xDB, 0xE4),
+                        Color32::from_rgb(0x55, 0x5A, 0x65),
+                        sec_color,
+                        tert_color,
+                        hsl_to_color(h, (s * 0.65).min(0.60), 0.18),
+                        hsl_to_color((h + 0.14).rem_euclid(1.0), 0.45, 0.20),
+                    )
+                };
             Self {
                 dark,
-                canvas: Color32::from_rgba_unmultiplied(0xF1, 0xF3, 0xF7, alpha),
+                canvas: Color32::from_rgba_unmultiplied(0xEF, 0xF2, 0xF7, alpha),
                 card,
                 card_alt,
                 number,
                 function,
-                operator: function.lerp_to_gamma(accent, 0.16),
+                operator,
+                on_function: on_fn,
+                on_operator: on_op,
                 border,
-                highlight: overlay(Color32::WHITE, 0.92),
-                shadow: overlay(Color32::BLACK, 0.14),
-                text: Color32::from_rgb(0x18, 0x19, 0x1C),
+                highlight: overlay(Color32::WHITE, 0.94),
+                shadow: overlay(Color32::BLACK, 0.12),
+                text: Color32::from_rgb(0x16, 0x18, 0x1C),
                 text_muted,
                 error: Color32::from_rgb(0xC4, 0x2B, 0x1C),
                 accent,
@@ -539,27 +572,28 @@ pub fn make_app_icon(accent: Color32) -> egui::IconData {
     for y in 0..N {
         for x in 0..N {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            if !in_round(fx, fy, 1.0, 1.0, 31.0, 31.0, 6.0) {
+            if !in_round(fx, fy, 1.0, 1.0, 31.0, 31.0, 7.0) {
                 continue;
             }
             let mut c = if y == 2 || x == 2 || x == 29 || y == 29 {
                 Color32::from_rgb(0x3A, 0x40, 0x4E)
             } else {
                 Color32::from_rgb(
-                    0x1D + (y / 4) as u8,
-                    0x20 + (y / 4) as u8,
-                    0x28 + (y / 4) as u8,
+                    0x1B + (y / 4) as u8,
+                    0x1E + (y / 4) as u8,
+                    0x26 + (y / 4) as u8,
                 )
             };
-            if in_round(fx, fy, 5.0, 5.0, 27.0, 11.0, 2.0) {
+            if in_round(fx, fy, 5.0, 5.0, 27.0, 11.0, 2.5) {
                 c = if (19..25).contains(&x) && (7..9).contains(&y) {
                     Color32::WHITE
                 } else {
-                    Color32::from_rgb(0x11, 0x13, 0x18)
+                    Color32::from_rgb(0x10, 0x12, 0x17)
                 };
             } else {
                 for r in 0..3 {
                     for k in 0..3 {
+                        let rad = if k == 2 { 1.8 } else { 1.2 };
                         if in_round(
                             fx,
                             fy,
@@ -567,7 +601,7 @@ pub fn make_app_icon(accent: Color32) -> egui::IconData {
                             13.5 + r as f32 * 4.8,
                             11.0 + k as f32 * 7.5,
                             16.9 + r as f32 * 4.8,
-                            1.0,
+                            rad,
                         ) {
                             c = if r == 2 && k == 2 {
                                 accent
@@ -590,8 +624,22 @@ pub fn make_app_icon(accent: Color32) -> egui::IconData {
 }
 
 // ---------------------------------------------------------------------------
-// Dynamic Accent, DWM & RAM Trim
+// Mobile Soft Keyboard Hook, Dynamic Accent, DWM & RAM Trim
 // ---------------------------------------------------------------------------
+
+static SOFT_KB_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn set_soft_keyboard_hook(f: fn(bool)) {
+    let _ = SOFT_KB_HOOK.set(f);
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn request_soft_keyboard(show: bool) {
+    if let Some(f) = SOFT_KB_HOOK.get() {
+        f(show);
+    }
+}
 
 static DYNAMIC_ACCENT: AtomicU32 = AtomicU32::new(0);
 
@@ -810,7 +858,7 @@ pub mod backdrop {
         }
         set_attr(hwnd, 33, &2);
 
-        let light_txt = colorref(Color32::from_rgb(0x18, 0x19, 0x1C));
+        let light_txt = colorref(Color32::from_rgb(0x16, 0x18, 0x1C));
         let apply_solid_caption = || {
             set_attr(
                 hwnd,
@@ -818,7 +866,7 @@ pub mod backdrop {
                 &colorref(if dark {
                     style.base()
                 } else {
-                    Color32::from_rgb(0xF1, 0xF3, 0xF7)
+                    Color32::from_rgb(0xEF, 0xF2, 0xF7)
                 }),
             );
             set_attr(
@@ -827,7 +875,7 @@ pub mod backdrop {
                 &colorref(if dark {
                     style.border()
                 } else {
-                    Color32::from_rgb(0xD2, 0xD7, 0xE0)
+                    Color32::from_rgb(0xD6, 0xDB, 0xE4)
                 }),
             );
             set_attr(
@@ -863,7 +911,7 @@ pub mod backdrop {
             let b = if dark {
                 style.base()
             } else {
-                Color32::from_rgb(0xF1, 0xF3, 0xF7)
+                Color32::from_rgb(0xEF, 0xF2, 0xF7)
             };
             (alpha << 24) | colorref(b)
         };
@@ -888,7 +936,7 @@ pub mod backdrop {
             }
             Material::Clear => {
                 set_attr(hwnd, 38, &0);
-                let grad = if dark { 0x1218_1818 } else { 0x1AF1_F3F7 };
+                let grad = if dark { 0x1214_1519 } else { 0x1AEF_F2F7 };
                 set_composition(hwnd, 4, grad) || set_composition(hwnd, 3, 0)
             }
         };
@@ -990,6 +1038,7 @@ pub fn step_towards(val: &mut f32, target: f32, max_delta: f32) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub struct KeyAnim {
     pub scale: Spring,
+    pub morph: Spring,
     pub hover: f32,
 }
 
@@ -997,6 +1046,7 @@ impl KeyAnim {
     pub const fn at(scale: f32) -> Self {
         Self {
             scale: Spring::at(scale),
+            morph: Spring::at(0.0),
             hover: 0.0,
         }
     }
@@ -1004,7 +1054,7 @@ impl KeyAnim {
 
 pub fn bevel(painter: &egui::Painter, rect: Rect, radius: u8, p: &Palette) {
     let inset = rect.shrink(1.0);
-    let pad = radius as f32 * 0.65;
+    let pad = (radius as f32 * 0.65).min(inset.width() * 0.35);
     if inset.width() > pad * 2.0 {
         painter.line_segment(
             [
@@ -1016,17 +1066,23 @@ pub fn bevel(painter: &egui::Painter, rect: Rect, radius: u8, p: &Palette) {
     }
 }
 
-pub fn card(ui: &mut egui::Ui, stroke: Color32, p: &Palette, add: impl FnOnce(&mut egui::Ui)) {
+/// Borderless tonal Material 3 surface card with subtle Fluent top sheen.
+pub fn card(ui: &mut egui::Ui, accent_ring: Color32, p: &Palette, add: impl FnOnce(&mut egui::Ui)) {
+    let stroke = if accent_ring == p.accent {
+        Stroke::new(1.5, p.accent)
+    } else {
+        Stroke::NONE
+    };
     let resp = egui::Frame::new()
         .fill(p.card)
-        .stroke(Stroke::new(1.0, stroke))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::same(10))
+        .stroke(stroke)
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui);
         });
-    bevel(ui.painter(), resp.response.rect, 10, p);
+    bevel(ui.painter(), resp.response.rect, 16, p);
 }
 
 pub fn pill_btn(
@@ -1047,41 +1103,31 @@ pub fn pill_btn(
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let painter = ui.painter();
+    let r = CornerRadius::same((rect.height() * 0.5).round().min(255.0) as u8);
     if selected {
-        let stroke_col = if accent_bar { p.border } else { p.accent };
-        painter.rect(
-            rect,
-            CornerRadius::same(CORNER_RADIUS),
-            p.function,
-            Stroke::new(1.0, stroke_col),
-            StrokeKind::Inside,
-        );
+        let fill = if accent_bar { p.card_alt } else { p.operator };
+        let fg = if accent_bar { p.text } else { p.on_operator };
+        painter.rect_filled(rect, r, fill);
         if accent_bar {
             let bar = Rect::from_center_size(
-                Pos2::new(rect.center().x, rect.bottom() - 2.5),
+                Pos2::new(rect.center().x, rect.bottom() - 3.0),
                 Vec2::new((rect.width() * 0.42).max(16.0), 2.5),
             );
             painter.rect_filled(bar, CornerRadius::same(2), p.accent);
         }
-    } else if hovered {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(CORNER_RADIUS),
-            p.number.gamma_multiply(0.75),
+        painter.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(14.0), fg);
+    } else {
+        if hovered {
+            painter.rect_filled(rect, r, p.number.gamma_multiply(0.75));
+        }
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(14.0),
+            if hovered { p.text } else { p.text_muted },
         );
     }
-    let text_col = if selected || hovered {
-        p.text
-    } else {
-        p.text_muted
-    };
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(14.0),
-        text_col,
-    );
     resp.clicked()
 }
 
@@ -1094,42 +1140,11 @@ pub fn segmented_bar<const N: usize>(
     accent_bar: bool,
     p: &Palette,
 ) -> Option<usize> {
-    let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
+    let h = if cfg!(target_os = "android") { 36.0 } else { 30.0 };
     let mut chosen = None;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().item_spacing.x = 4.0;
         for (i, label) in labels.iter().enumerate() {
-            let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), egui::Sense::hover());
-            if pill_btn(
-                ui,
-                r,
-                label,
-                i == selected,
-                accent_bar,
-                egui::Id::unique((salt, i)),
-                p,
-            ) && i != selected
-            {
-                chosen = Some(i);
-            }
-        }
-    });
-    chosen
-}
-
-pub fn segmented_bar_widths<const N: usize>(
-    ui: &mut egui::Ui,
-    salt: &'static str,
-    items: [(&str, f32); N],
-    selected: usize,
-    accent_bar: bool,
-    p: &Palette,
-) -> Option<usize> {
-    let h = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
-    let mut chosen = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
-        for (i, &(label, w)) in items.iter().enumerate() {
             let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), egui::Sense::hover());
             if pill_btn(
                 ui,
@@ -1169,24 +1184,24 @@ pub fn small_btn(
     } else if resp.is_pointer_button_down_on() {
         p.card_alt
     } else if resp.hovered() {
-        p.function
+        p.operator
     } else {
         p.number
     };
-    let border = if active { p.accent } else { p.border };
-    let text_col = if active { p.on_accent } else { p.text };
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(6),
-        fill,
-        Stroke::new(1.0, border),
-        StrokeKind::Inside,
-    );
+    let text_col = if active {
+        p.on_accent
+    } else if resp.hovered() {
+        p.on_operator
+    } else {
+        p.text
+    };
+    let r = CornerRadius::same((size.y * 0.45).round().clamp(6.0, 20.0) as u8);
+    ui.painter().rect_filled(rect, r, fill);
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(12.0),
+        FontId::proportional(12.5),
         text_col,
     );
     resp.clicked()
@@ -1200,7 +1215,7 @@ pub fn choice_grid(
     per_row: usize,
     p: &Palette,
 ) -> Option<usize> {
-    let h = if cfg!(target_os = "android") { 38.0 } else { 30.0 };
+    let h = if cfg!(target_os = "android") { 40.0 } else { 32.0 };
     let mut chosen = None;
     let w = (ui.available_width() - 4.0 * (per_row as f32 - 1.0)) / per_row as f32;
     for (r, row) in labels.chunks(per_row).enumerate() {
@@ -1233,7 +1248,7 @@ pub fn accent_swatches(
     system: Color32,
     p: &Palette,
 ) -> Option<usize> {
-    let sz = if cfg!(target_os = "android") { 34.0 } else { 28.0 };
+    let sz = if cfg!(target_os = "android") { 36.0 } else { 30.0 };
     let mut chosen = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(8.0);
@@ -1252,20 +1267,17 @@ pub fn accent_swatches(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let painter = ui.painter();
+            let rad = (sz * 0.5) as u8;
             if idx == selected {
-                painter.rect_filled(
-                    rect.expand(3.0),
-                    CornerRadius::same(CORNER_RADIUS + 3),
-                    p.text,
-                );
+                painter.circle_stroke(rect.center(), sz * 0.5 + 3.0, Stroke::new(2.0, p.text));
             } else if resp.hovered() {
-                painter.rect_filled(
-                    rect.expand(2.0),
-                    CornerRadius::same(CORNER_RADIUS + 2),
-                    p.text_muted.gamma_multiply(0.55),
+                painter.circle_stroke(
+                    rect.center(),
+                    sz * 0.5 + 2.0,
+                    Stroke::new(1.5, p.text_muted),
                 );
             }
-            painter.rect_filled(rect, CornerRadius::same(CORNER_RADIUS), color);
+            painter.rect_filled(rect, CornerRadius::same(rad), color);
             if idx == 0 {
                 painter.text(
                     rect.center(),
@@ -1284,9 +1296,9 @@ pub fn accent_swatches(
 }
 
 pub fn section_title(ui: &mut egui::Ui, text: &str, p: &Palette) {
-    ui.add_space(8.0);
+    ui.add_space(10.0);
     ui.add(
         egui::Label::new(RichText::new(text).size(12.0).color(p.text_muted)).selectable(false),
     );
-    ui.add_space(3.0);
+    ui.add_space(4.0);
 }
